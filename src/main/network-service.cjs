@@ -58,7 +58,9 @@ function normalizeRequest(input) {
   if (!Number.isSafeInteger(maxRedirects) || maxRedirects < 0) throw new Error("最大重定向次数必须是非负整数");
   const credentialAlias = input.credentialAlias === undefined ? null : String(input.credentialAlias).trim();
   if (credentialAlias !== null && !/^[a-z][a-z0-9-]{0,31}$/.test(credentialAlias)) throw new Error("网络请求凭据别名无效");
-  return { url: String(input.url || ""), method, headers, body, timeoutMs, maxRedirects, credentialAlias };
+  const requestId = input.requestId === undefined ? null : input.requestId;
+  if (requestId !== null && (typeof requestId !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(requestId))) throw new Error("网络请求 ID 无效");
+  return { url: String(input.url || ""), method, headers, body, timeoutMs, maxRedirects, credentialAlias, requestId };
 }
 function allowedOriginsForRoom(room) {
   const requested = new Set((room?.requestedPermissions?.network || room?.permissions?.network || []).map(normalizeNetworkOrigin));
@@ -123,6 +125,7 @@ class NetworkService {
     this.autoDetect = autoDetect === true;
     this.state = { formatVersion: NETWORK_SETTINGS_FORMAT, roomNetworkEnabled: false, updatedAt: null, initialDetection: null, detectedAt: null };
     this.streams = new Map();
+    this.pending = new Map();
   }
   async init() {
     try {
@@ -180,8 +183,11 @@ class NetworkService {
     const allowedOrigins = allowedOriginsForRoom(room);
     if (!allowedOrigins.length) throw new Error("房间没有获得联网权限");
     const request = normalizeRequest(input);
+    const requestKey = request.requestId === null ? null : `${room.id}:${request.requestId}`;
+    if (requestKey && this.pending.has(requestKey)) throw new Error("网络请求 ID 正在使用");
     let url = assertAllowedUrl(request.url, allowedOrigins), method = request.method, body = request.body;
     const controller = new AbortController();
+    if (requestKey) this.pending.set(requestKey, { roomId: room.id, controller });
     const timeout = setTimeout(() => controller.abort(new Error("网络请求超时")), request.timeoutMs); timeout.unref?.();
     try {
       for (let redirects = 0; redirects <= request.maxRedirects; redirects += 1) {
@@ -206,12 +212,14 @@ class NetworkService {
           continue;
         }
         const token = crypto.randomUUID();
-        this.streams.set(token, { roomId: room.id, reader: response.body?.getReader() || null, pending: Buffer.alloc(0), controller, timeout });
+        if (controller.signal.aborted) { await response.body?.cancel().catch(() => {}); throw new Error("网络请求已取消"); }
+        this.streams.set(token, { roomId: room.id, requestKey, reader: response.body?.getReader() || null, pending: Buffer.alloc(0), controller, timeout });
         return Object.freeze({ token, ok: response.ok, status: response.status, statusText: String(response.statusText || ""), url: url.toString(), headers: responseHeaders(response) });
       }
       throw new Error("网络请求重定向次数过多");
-    } catch (error) { clearTimeout(timeout); throw error; }
+    } catch (error) { clearTimeout(timeout); this.forgetPending(requestKey, controller); throw error; }
   }
+  forgetPending(key, controller) { if (key && this.pending.get(key)?.controller === controller) this.pending.delete(key); }
   requireStream(room, token) {
     const stream = this.streams.get(String(token || ""));
     if (!stream || stream.roomId !== room.id) throw new Error("网络响应流不存在或已关闭");
@@ -221,21 +229,35 @@ class NetworkService {
     const stream = this.requireStream(room, token);
     const maxBytes = options.maxBytes === undefined ? 256 * 1024 : Number(options.maxBytes);
     if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new Error("流读取大小必须是正整数");
-    while (stream.pending.length < maxBytes && stream.reader) {
-      const { done, value } = await stream.reader.read();
-      if (done) { stream.reader = null; break; }
-      stream.pending = Buffer.concat([stream.pending, Buffer.from(value)]);
-    }
+    if (options.waitForBytes !== undefined && typeof options.waitForBytes !== "boolean") throw new Error("waitForBytes 必须是布尔值");
+    try {
+      while (stream.pending.length < maxBytes && stream.reader) {
+        if (options.waitForBytes === false && stream.pending.length) break;
+        const { done, value } = await stream.reader.read();
+        if (done) { stream.reader = null; break; }
+        stream.pending = Buffer.concat([stream.pending, Buffer.from(value)]);
+      }
+    } catch (error) { if (this.streams.has(String(token))) this.close(room, token); throw error; }
     const data = stream.pending.subarray(0, maxBytes); stream.pending = stream.pending.subarray(data.length);
     const done = !stream.reader && stream.pending.length === 0;
     if (done) this.close(room, token);
     return { data: new Uint8Array(data), bytes: data.length, done };
   }
   close(room, token) {
-    const stream = this.requireStream(room, token); this.streams.delete(String(token)); clearTimeout(stream.timeout); stream.reader?.cancel().catch(() => {}); stream.controller.abort(); return true;
+    const stream = this.requireStream(room, token); this.streams.delete(String(token)); this.forgetPending(stream.requestKey, stream.controller); clearTimeout(stream.timeout); stream.reader?.cancel().catch(() => {}); stream.controller.abort(); return true;
+  }
+  cancel(room, requestId) {
+    if (typeof requestId !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(requestId)) throw new Error("网络请求 ID 无效");
+    const key = `${room.id}:${requestId}`;
+    const pending = this.pending.get(key);
+    if (!pending) return false;
+    this.pending.delete(key); pending.controller.abort();
+    for (const [token, stream] of this.streams) if (stream.requestKey === key) this.close(room, token);
+    return true;
   }
   closeRoom(roomId) {
-    for (const [token, stream] of this.streams) if (stream.roomId === roomId) { this.streams.delete(token); clearTimeout(stream.timeout); stream.reader?.cancel().catch(() => {}); stream.controller.abort(); }
+    for (const [key, request] of this.pending) if (request.roomId === roomId) { this.pending.delete(key); request.controller.abort(); }
+    for (const [token, stream] of this.streams) if (stream.roomId === roomId) this.close({ id: roomId }, token);
   }
   async request(room, input) {
     const { token, ...metadata } = await this.open(room, input); const chunks = []; let bytes = 0;

@@ -1,38 +1,19 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>会议行动项</title>
-  <link rel="stylesheet" href="./styles.css">
-</head>
-<body>
-  <main class="page">
-    <header>
-      <div><p class="eyebrow">执行力看板</p><h1>会议行动项</h1><p>让每一个决定都有负责人、期限和结果。</p></div>
-      <div class="headerActions"><button id="aiButton" class="secondary">AI 生成简报</button><button id="exportButton">导出 CSV</button></div>
-    </header>
-    <section class="stats">
-      <article><span>全部事项</span><strong id="totalCount">0</strong></article>
-      <article><span>进行中</span><strong id="openCount">0</strong></article>
-      <article><span>已逾期</span><strong id="overdueCount">0</strong></article>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>会议行动项</title><link rel="stylesheet" href="./styles.css"></head><body>
+<main class="page">
+  <header><div><p class="eyebrow">让决定，有人推进</p><h1>会议行动项</h1><p class="intro">会议之后，谁来做、何时做，一目了然。负责人和期限不明确的事，也可以先记下来。</p></div><span class="localBadge">本机自动保存</span></header>
+  <section class="stats" aria-label="事项概览"><article><span>全部事项</span><strong id="totalCount">0</strong><small>每一项决定都不遗漏</small></article><article><span>进行中</span><strong id="openCount">0</strong><small id="todaySummary">今天到期 0 项</small></article><article class="attention"><span>已逾期</span><strong id="overdueCount">0</strong><small>只统计尚未完成的事项</small></article><article><span>已完成</span><strong id="doneCount">0</strong><small id="completionSummary">还没有事项</small></article></section>
+  <div class="workspaceTools"><div class="toolGroup"><button id="newActionButton" type="button">＋ 添加事项</button><a href="#meetingBrief" class="quiet linkButton">AI 推进简报</a><button id="undoButton" class="quiet" type="button" hidden>撤销上次删除</button></div><div class="toolGroup"><select id="exportScope" aria-label="处理范围"><option value="filtered">当前筛选</option><option value="all">全部事项</option></select><select id="exportFormat" aria-label="导出格式"><option value="csv">CSV 表格</option><option value="markdown">Markdown 清单</option></select><button id="exportButton" class="secondary" type="button">导出清单</button></div></div>
+  <div class="quickFilters"><button id="todayButton" class="quiet" type="button">今天到期</button><button id="overdueButton" class="quiet" type="button">先看逾期</button><button id="unassignedButton" class="quiet" type="button">待指派</button><button id="clearFiltersButton" class="quiet" type="button" hidden>清除筛选</button></div>
+  <section class="layout">
+    <form id="actionForm" class="card formCard"><div class="sectionTitle"><h2 id="formTitle">添加行动项</h2><button id="cancelEditButton" class="quiet" type="button" hidden>取消</button></div><label>需要推进什么<input name="title" maxlength="120" required placeholder="例如：整理试用反馈"></label><label>负责人 <span class="optional">可稍后指派</span><input name="owner" maxlength="60" list="ownerSuggestions" placeholder="姓名或小组，留空待指派"><datalist id="ownerSuggestions"></datalist></label><div class="formRow"><label>截止日期 <span class="optional">可留空</span><input name="dueDate" type="date"></label><label>优先级<select name="priority"><option value="高">高</option><option value="中" selected>中</option><option value="低">低</option></select></label></div><label>补充说明<textarea name="note" maxlength="2000" placeholder="完成标准、会议背景或相关信息"></textarea></label><button id="saveButton" type="submit">保存行动项</button><p class="muted">无需为了填满字段，编造负责人或期限。</p></form>
+    <section class="card listCard"><div class="sectionTitle"><div><p class="eyebrow">一步步，推进到完成</p><h2>推进列表</h2></div><span id="resultCount" class="countPill">0 项</span></div><div class="filters"><label class="search"><span class="srOnly">搜索事项、负责人或补充说明</span><input id="searchInput" type="search" placeholder="搜索事项、负责人或说明"></label><select id="ownerFilter" aria-label="筛选负责人"><option value="">全部负责人</option></select><select id="statusFilter" aria-label="筛选状态"><option value="all">全部状态</option><option value="open">进行中</option><option value="done">已完成</option></select></div><details class="advancedFilters"><summary>期限、优先级和排序</summary><div class="filters"><select id="dueFilter" aria-label="筛选期限"><option value="all">所有期限</option><option value="overdue">已逾期</option><option value="today">今天到期</option><option value="week">未来七天到期</option><option value="undated">未设期限</option></select><select id="priorityFilter" aria-label="筛选优先级"><option value="all">全部优先级</option><option value="高">高优先级</option><option value="中">中优先级</option><option value="低">低优先级</option></select><select id="sortSelect" aria-label="排序"><option value="due">期限优先</option><option value="priority">优先级优先</option><option value="newest">最近添加</option></select></div></details>
+      <p id="filterSummary" class="muted"></p><div class="selectionLine"><label class="checkboxLabel"><input id="selectAll" type="checkbox">选择本页</label><span id="selectionCount" class="muted"></span></div>
+      <div id="bulkControls" class="toolGroup bulkControls" hidden><button id="completeSelected" type="button">完成选中</button><button id="reopenSelected" class="secondary" type="button">重新打开选中</button><button id="deleteSelected" class="delete" type="button">删除选中</button><button id="clearSelection" class="quiet" type="button">取消选择</button></div>
+      <div id="actions" class="actions" aria-live="polite"></div><div class="pagination"><button id="previousButton" class="quiet" type="button">上一页</button><span id="pageLabel"></span><button id="nextButton" class="quiet" type="button">下一页</button></div>
     </section>
-    <section class="layout">
-      <form id="actionForm" class="card formCard">
-        <div><p class="cardEyebrow">NEW ACTION</p><h2>添加行动项</h2></div>
-        <label>事项<input name="title" maxlength="120" required placeholder="例如：整理试点反馈"></label>
-        <label>负责人<input name="owner" maxlength="60" required placeholder="姓名或小组"></label>
-        <div class="formRow"><label>截止日期<input name="dueDate" type="date" required></label><label>优先级<select name="priority"><option value="高">高</option><option value="中" selected>中</option><option value="低">低</option></select></label></div>
-        <button type="submit">保存行动项</button>
-      </form>
-      <section class="card listCard">
-        <div class="sectionTitle"><div><p class="cardEyebrow">ACTION BOARD</p><h2>推进列表</h2></div><select id="statusFilter" aria-label="筛选状态"><option value="all">全部状态</option><option value="open">只看进行中</option><option value="done">只看已完成</option></select></div>
-        <div id="actions" class="actions"></div>
-      </section>
-    </section>
-    <section id="brief" class="brief" hidden><div class="briefTitle"><strong>AI 会议简报</strong><button id="closeBrief" class="textButton">收起</button></div><div id="briefText"></div></section>
-    <p id="status" role="status"></p>
-  </main>
-  <script src="./app.js"></script>
-</body>
-</html>
+  </section>
+  <section id="meetingBrief" class="card aiCard"><div><p class="eyebrow">从事项，到下一步</p><h2>AI 推进简报</h2><p id="aiHint" class="muted">梳理逾期、重点与待明确的信息，不会自动改动事项。</p></div><div class="toolGroup"><select id="modelSelect" aria-label="简报模型"></select><button id="showBriefButton" class="quiet" type="button" hidden>查看上次简报</button><button id="aiButton" type="button">AI 生成简报</button><button id="stopAiButton" class="secondary" type="button" hidden>停止</button></div><section id="brief" class="output" hidden><div class="sectionTitle"><strong>上次生成的推进简报</strong><div class="toolGroup"><button id="exportBriefButton" class="quiet" type="button">导出简报</button><button id="closeBrief" class="quiet" type="button">收起</button></div></div><p id="briefMeta" class="muted"></p><div id="briefText"></div></section></section>
+  <p id="status" role="status" aria-live="polite"></p>
+</main><script src="./meeting-core.js"></script><script src="./app.js"></script>
+</body></html>

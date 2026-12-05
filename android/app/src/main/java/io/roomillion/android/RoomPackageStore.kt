@@ -178,7 +178,8 @@ class RoomPackageStore(private val root: File) {
         val filePermissions = permissions?.optJSONArray("files")
         val extraFiles = filePermissions?.let { (0 until it.length()).map(it::optString).filter { value -> value !in setOf("pick", "export") } }.orEmpty()
         if (extraFiles.isNotEmpty()) warnings.add("请求的文件能力尚不完整：${extraFiles.joinToString("、")}")
-        if ((permissions?.optJSONArray("network")?.length() ?: 0) > 0) warnings.add("房间声明了联网能力；安卓房间目前只能通过工作台调用已配置的 AI")
+        if ((permissions?.optJSONArray("network")?.length() ?: 0) > 0) warnings.add("房间可连接已声明并获授权的 HTTPS 服务；受工作台房间联网总开关控制")
+        if (permissions?.optJSONArray("media")?.length()?.let { it > 0 } == true) warnings.add("麦克风需房间授权及系统录音授权；仅支持前台采集，切到后台或锁屏会结束录音")
         val aiCapabilities = permissions?.optJSONObject("ai")?.optJSONArray("capabilities")
         val unsupportedAi = aiCapabilities?.let { (0 until it.length()).map(it::optString).filter { value -> value !in setOf("text", "image", "audio") } }.orEmpty()
         if (unsupportedAi.isNotEmpty()) warnings.add("AI 输入能力尚未移植：${unsupportedAi.joinToString("、")}")
@@ -189,13 +190,14 @@ class RoomPackageStore(private val root: File) {
             (aiRoles?.let { (0 until it.length()).any { index -> it.optString(index) in setOf("vision", "audio") } } == true)) {
             warnings.add("图片/音频 AI 输入总量限 16 MiB；需在安卓工作台为模型勾选相应输入能力")
         }
-        val supportedCalls = setOf("getInfo", "db.query", "db.run", "storage.get", "storage.set",
+        val supportedCalls = setOf("location.getCurrentPosition", "getInfo", "db.query", "db.run", "storage.get", "storage.set",
             "files.pickText", "files.exportText", "files.openBinary", "files.readBinary", "files.closeBinary",
             "files.pickBinary", "files.exportBinary", "files.beginExport", "files.writeExport",
             "files.finishExport", "files.abortExport", "ai.listModels", "ai.generate", "ai.onModelsChanged",
             "blobs.list", "blobs.put", "blobs.begin", "blobs.write", "blobs.finish", "blobs.abort", "blobs.read", "blobs.remove",
             "artifacts.list", "artifacts.put", "artifacts.begin", "artifacts.write", "artifacts.finish", "artifacts.abort",
-            "artifacts.read", "artifacts.remove", "documents.markdownToPdf")
+            "artifacts.read", "artifacts.remove", "documents.markdownToPdf", "credentials.list", "credentials.set", "credentials.remove",
+            "network.getStatus", "network.request", "network.open", "network.read", "network.close", "network.cancel", "network.onStatusChanged")
         val callPattern = Regex("\\b(?:window\\.)?room\\.([A-Za-z][A-Za-z0-9]*)(?:\\.([A-Za-z][A-Za-z0-9]*))?")
         val missingCalls = sortedSetOf<String>()
         var scannedBytes = 0L
@@ -277,6 +279,17 @@ class RoomPackageStore(private val root: File) {
         val entry = manifest.getString("entry")
         RoomActionSchema.definitions(manifest)
         val permissions = manifest.optJSONObject("permissions")
+        for (field in listOf("media", "credentials", "network", "location", "schedules")) if (permissions?.has(field) == true) {
+            val values = permissions.getJSONArray(field); val names = (0 until values.length()).map { values.get(it) }
+            require(names.all { it is String } && names.toSet().size == names.size) { "房间 $field 权限无效或重复" }
+            when (field) {
+                "schedules" -> require(names.all { it == "manage" }) { "定时任务权限只支持 manage" }
+                "location" -> require(names.all { it == "approximate" }) { "定位权限只支持 approximate" }
+                "media" -> require(names.all { it == "microphone" }) { "媒体权限只支持 microphone" }
+                "credentials" -> require(names.size <= 32 && names.all { (it as String).matches(Regex("[a-z][a-z0-9-]{0,31}")) }) { "凭据权限无效" }
+                "network" -> require(names.map { RoomCredentialStore.origin(it as String) }.toSet().size == names.size) { "网络服务源重复" }
+            }
+        }
         if (permissions?.has("multiplayer") == true) {
             val values = permissions.getJSONArray("multiplayer")
             val names = (0 until values.length()).map { values.get(it) }

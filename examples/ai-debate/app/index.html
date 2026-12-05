@@ -16,6 +16,7 @@
       <div class="topStatus"><span id="connectionDot"></span><strong id="connectionLabel">正在读取工作台模型</strong><small>凭据由主工作台托管</small></div>
     </header>
 
+    <nav class="mobileNavigation" aria-label="房间分区"><button id="jumpSetup" type="button">辩论设置</button><button id="jumpDebate" type="button">查看辩论</button><button id="jumpHistory" type="button">历史记录</button></nav>
     <section class="workspace">
       <aside class="setupPanel panel">
         <div class="panelTitle"><div><p class="eyebrow">SETUP</p><h2>辩论设置</h2></div><button id="randomTopicButton" class="textButton" type="button">灵感命题</button></div>
@@ -51,6 +52,7 @@
           <div><p class="eyebrow">LIVE DEBATE</p><h2 id="topicTitle">请先设置一个辩论主题</h2></div>
           <span id="debateBadge" class="statusBadge idle">未开始</span>
         </div>
+        <p id="debateNotice" class="debateNotice" role="status" hidden></p>
         <div id="messages" class="messages" aria-live="polite">
           <div id="emptyState" class="emptyState"><span>正</span><i></i><span>反</span><h3>观点尚未交锋</h3><p>选择辩手和裁判模型，然后开始一场有结构的辩论。</p></div>
         </div>
@@ -61,7 +63,7 @@
         </section>
         <footer class="debateControls">
           <div class="progressBlock"><div><span>辩论进度</span><strong id="progressText">0 / 0</strong></div><div class="progressTrack"><i id="progressFill"></i></div></div>
-          <div class="controlButtons"><button id="pauseButton" type="button" disabled>暂停</button><button id="resumeButton" type="button" disabled>继续</button><button id="resetButton" type="button">重置</button><button id="exportButton" type="button">导出记录</button></div>
+          <div class="controlButtons"><button id="pauseButton" type="button" disabled>暂停</button><button id="resumeButton" type="button" disabled>继续</button><button id="resetButton" type="button" title="新开一场，原记录仍保存在历史中">新开一场</button><button id="exportButton" type="button">导出记录</button></div>
         </footer>
       </section>
 
@@ -73,14 +75,18 @@
           <article class="participant judge"><span>裁</span><div><strong>裁判</strong><small id="judgeModelLabel">等待配置</small></div><i id="judgeState"></i></article>
         </section>
         <section class="panel historyPanel">
-          <div class="panelTitle"><div><p class="eyebrow">HISTORY</p><h2>最近辩论</h2></div><button id="refreshHistoryButton" class="textButton" type="button">刷新</button></div>
+          <div class="panelTitle"><div><p class="eyebrow">HISTORY</p><h2>辩论历史</h2></div><button id="refreshHistoryButton" class="textButton" type="button">刷新</button></div>
+          <label class="historySearch"><span>查找历史辩题</span><input id="historySearch" type="search" maxlength="200" placeholder="输入关键词"></label><select id="historyStatus" aria-label="筛选历史状态"><option value="all">全部状态</option><option value="finished">已完成</option><option value="paused">暂停或中断</option><option value="waiting">等待人工</option></select>
           <div id="historyList" class="historyList"><p class="hint">尚无记录</p></div>
+          <div class="historyPaging"><button id="historyPrevious" type="button">上一页</button><span id="historyPage">暂无记录</span><button id="historyNext" type="button">下一页</button></div>
         </section>
-        <section class="privacyNote"><strong>密钥不进入房间</strong><p>本房间只保存模型配置 ID、主题和辩论记录。API Key 与服务地址始终由主工作台 AiService 托管。</p></section>
+        <section class="privacyNote"><strong>密钥不进入房间</strong><p>本房间只保存模型配置 ID、主题和辩论记录。密钥始终保存在工作台中，不进入房间。</p></section>
       </aside>
     </section>
     <div id="toast" class="toast" role="status"></div>
   </main>
+  <dialog id="removeDebateDialog"><h2>移除这场辩论？</h2><p id="removeDebateTopic"></p><p>将删除本房间保存的发言、草稿和评审，已经导出的文件不受影响。</p><div><button id="cancelRemoveDebate" type="button">保留</button><button id="confirmRemoveDebate" type="button">移除记录</button></div></dialog>
+  <script src="./debate-core.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

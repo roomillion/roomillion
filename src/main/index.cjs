@@ -36,7 +36,8 @@ const { createComposedRoom, createGeneratedRoom } = require("./generated-room.cj
 const { applyCustomRuntimeCompatibility, createCustomRoom } = require("./custom-room.cjs");
 const { bundleRoomDependency } = require("./room-dependency-bundler.cjs");
 const { packDirectory } = require("./room-package.cjs");
-const { roomPackagePathsFromArguments } = require("./external-room-open.cjs");
+const { roomPackagePathsFromArguments, openRoomRequestFromArguments } = require("./external-room-open.cjs");
+const { createDesktopShortcut, resolveShortcutPath, sanitizeShortcutFileName } = require("./room-shortcut.cjs");
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -78,6 +79,7 @@ let aiCapabilityService;
 let roomAgent;
 let roomActions;
 let workbenchAssistant;
+let scheduler;
 let dataBackups;
 let largeText;
 let networkService;
@@ -93,6 +95,8 @@ let unregisterIpc;
 const ownsPrimaryInstance = Boolean(runtimeCheckInput) || smokeMode || previewMode || app.requestSingleInstanceLock();
 const pendingExternalRoomPaths = [];
 let externalRoomConsumerReady = false;
+const pendingOpenRoomRequests = [];
+let openRoomConsumerReady = false;
 let offlineNetworkAttempts = 0;
 
 function focusMainWindow() {
@@ -114,10 +118,45 @@ function queueExternalRoomPaths(paths) {
   focusMainWindow();
 }
 
+function queueOpenRoomRequest(roomId) {
+  if (!roomId) return;
+  if (openRoomConsumerReady && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("workbench:roomShortcutRequested", roomId);
+  else if (!pendingOpenRoomRequests.includes(roomId)) pendingOpenRoomRequests.push(roomId);
+  focusMainWindow();
+}
+
+function roomShortcutIconPath() {
+  if (app.isPackaged) {
+    const packaged = path.join(process.resourcesPath, "room.ico");
+    return fs.existsSync(packaged) ? packaged : "";
+  }
+  const development = path.join(app.getAppPath(), "build", "generated", "room.ico");
+  return fs.existsSync(development) ? development : "";
+}
+
+async function createRoomDesktopShortcut(roomId) {
+  const room = roomStore.getRoom(String(roomId || "").trim());
+  const shortcutPath = resolveShortcutPath(app.getPath("desktop"), sanitizeShortcutFileName(room.pageName || room.name, room.id), path, (candidate) => fs.existsSync(candidate));
+  const launchArguments = app.isPackaged
+    ? [`--open-room=${room.id}`]
+    : [app.getAppPath(), `--open-room=${room.id}`];
+  await createDesktopShortcut({
+    shortcutPath,
+    targetPath: app.getPath("exe"),
+    launchArguments,
+    workingDirectory: path.dirname(app.getPath("exe")),
+    iconPath: roomShortcutIconPath(),
+    description: `以独立窗口打开房间「${room.name}」`
+  });
+  return { shortcutPath };
+}
+
 if (!runtimeCheckInput && !smokeMode && ownsPrimaryInstance) {
   queueExternalRoomPaths(roomPackagePathsFromArguments(process.argv));
+  queueOpenRoomRequest(openRoomRequestFromArguments(process.argv));
   app.on("second-instance", (_event, commandLine, workingDirectory) => {
     queueExternalRoomPaths(roomPackagePathsFromArguments(commandLine, workingDirectory));
+    queueOpenRoomRequest(openRoomRequestFromArguments(commandLine));
   });
   app.on("open-file", (event, packagePath) => {
     event.preventDefault();
@@ -254,6 +293,10 @@ async function runSmokeCheck(dataRoot) {
     (process.platform === "win32" && getTrayIconPath() !== getAppIconPath())) {
     throw new Error("工作台窗口与托盘图标资源不一致或缺失");
   }
+  // 冒烟中生成的桌面快捷方式写入临时桌面，不污染真实桌面。
+  const smokeDesktopPath = path.join(dataRoot, "smoke-desktop");
+  fs.mkdirSync(smokeDesktopPath, { recursive: true });
+  app.setPath("desktop", smokeDesktopPath);
   const richText = await mainWindow.webContents.executeJavaScript(`(() => {
     const node=document.createElement('div');
     renderAgentRichText(node, '**方案**\\n\\n- 添加图书\\n\\n| 字段 | 说明 |\\n| --- | --- |\\n| 书名 | 文本 |\\n\\n<img src=x onerror=alert(1)>');
@@ -820,7 +863,7 @@ async function runSmokeCheck(dataRoot) {
     document.getElementById("examplesDialog").close();
     return result;
   })()`);
-  if (!examplesResult.dialogOpen || examplesResult.count !== EXAMPLE_CATALOG.length || !examplesResult.names.includes("千万间浏览器") || !examplesResult.names.includes("AI 辩论场") || !examplesResult.names.includes("AI模型能力测试") || !examplesResult.names.includes("离线 3D 晶体挑战") || !examplesResult.names.includes("文档浏览与转换") || !examplesResult.names.includes("音频分析室")) {
+  if (!examplesResult.dialogOpen || examplesResult.count !== EXAMPLE_CATALOG.length || !examplesResult.names.includes("千万间浏览器") || !examplesResult.names.includes("AI 辩论场") || !examplesResult.names.includes("AI模型能力测试") || !examplesResult.names.includes("离线 3D 晶体挑战") || !examplesResult.names.includes("文档浏览与转换") || !examplesResult.names.includes("音频分析室") || !examplesResult.names.includes("Markdown 阅读器")) {
     throw new Error(`示例房间库界面检查失败：${JSON.stringify(examplesResult)}`);
   }
   const inspection = await roomStore.inspectPackage(getExamplePackages()[0].packagePath, { source: "external" });
@@ -1203,7 +1246,7 @@ async function runSmokeCheck(dataRoot) {
     !workbenchResult.tabsOverflowUi.forwardVisible ||
     !workbenchResult.tabsOverflowUi.overviewVisible ||
     workbenchResult.tabsOverflowUi.overviewItems < 2 ||
-    workbenchResult.tabsOverflowUi.lowFrequencyActions !== 4 ||
+    workbenchResult.tabsOverflowUi.lowFrequencyActions !== 6 ||
     !workbenchResult.tabsOverflowUi.backupInMore ||
     !workbenchResult.tabsOverflowUi.headerMoreEnabled ||
     !workbenchResult.tabsOverflowUi.headerActionsVisible
@@ -1357,7 +1400,7 @@ async function runSmokeCheck(dataRoot) {
     await view.webContents.executeJavaScript(`(async () => {
       document.getElementById("exportButton").click();
       const deadline = Date.now() + 3000;
-      while (!document.getElementById("status").textContent.includes("inventory-dialog-smoke.csv")) {
+      while (!document.getElementById("status").textContent.includes("已导出")) {
         if (Date.now() > deadline) throw new Error("物资台账 CSV 导出超时");
         await new Promise(resolve => setTimeout(resolve, 25));
       }
@@ -1365,7 +1408,7 @@ async function runSmokeCheck(dataRoot) {
     if (fileDialogCalls.length !== 1 || fileDialogCalls[0].parent !== inventoryWindow) {
       throw new Error("独立物资台账的 CSV 保存对话框仍绑定了错误窗口");
     }
-    if (!(await fsp.readFile(csvPath, "utf8")).startsWith("\ufeffname,quantity,note")) {
+    if (!(await fsp.readFile(csvPath, "utf8")).startsWith("\ufeff名称,数量,单位,预警数量,备注")) {
       throw new Error("物资台账 CSV 导出内容不正确");
     }
     dialogResult = { canceled: true };
@@ -1463,10 +1506,14 @@ async function runSmokeCheck(dataRoot) {
       while (${JSON.stringify(example.id)} === "audio-analysis" && document.documentElement.dataset.roomReady !== "true" && !document.documentElement.dataset.roomError && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
+      while (${JSON.stringify(example.id)} === "markdown-reader" && document.documentElement.dataset.roomReady !== "true" && !document.documentElement.dataset.roomError && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
       let aiDebate = null;
       let aiBenchmark = null;
       let browser = null;
       let audioAnalysis = null;
+      let markdownReader = null;
       if (${JSON.stringify(example.id)} === "ai-debate") {
         document.getElementById("topicInput").value = "在基础教育中，AI 助手利大于弊";
         document.getElementById("topicInput").dispatchEvent(new Event("input", { bubbles: true }));
@@ -1592,6 +1639,33 @@ async function runSmokeCheck(dataRoot) {
           secretInputs: document.querySelectorAll('input[type="password"], input[name*="api" i], input[name*="url" i]').length
         };
       }
+      if (${JSON.stringify(example.id)} === "markdown-reader") {
+        const initialSvg = document.querySelectorAll("#renderArea svg").length;
+        const initialHeading = document.querySelector("#renderArea h1")?.textContent || "";
+        document.getElementById("viewToggle").click();
+        const sourceVisible = !document.getElementById("sourceEditor").hidden;
+        const sourceCarried = document.getElementById("sourceEditor").value.includes("graph LR");
+        document.getElementById("sourceEditor").value = "# 冒烟标题\\n\\n段落文字。\\n\\n\`\`\`mermaid\\ngraph LR\\nS[开始]-->T[结束]\\n\`\`\`";
+        document.getElementById("sourceEditor").dispatchEvent(new Event("input", { bubbles: true }));
+        document.getElementById("viewToggle").click();
+        const renderDeadline = Date.now() + 5000;
+        while (!document.querySelector("#renderArea svg") && Date.now() < renderDeadline) {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        markdownReader = {
+          ready: document.documentElement.dataset.roomReady,
+          error: document.documentElement.dataset.roomError || "",
+          initialSvg,
+          initialHeading,
+          sourceVisible,
+          sourceCarried,
+          backToRender: document.getElementById("sourceEditor").hidden === true,
+          editedSvg: document.querySelectorAll("#renderArea svg").length,
+          editedHeading: document.querySelector("#renderArea h1")?.textContent || "",
+          saveButtonPresent: Boolean(document.getElementById("saveButton")),
+          secretInputs: document.querySelectorAll('input[type="password"], input[name*="api" i], input[name*="url" i]').length
+        };
+      }
       return {
         title: document.title,
         hasDatabase: Boolean(window.room?.db?.query),
@@ -1602,7 +1676,8 @@ async function runSmokeCheck(dataRoot) {
         aiDebate,
         aiBenchmark,
         browser,
-        audioAnalysis
+        audioAnalysis,
+        markdownReader
       };
       })()`);
     } finally {
@@ -1707,6 +1782,18 @@ async function runSmokeCheck(dataRoot) {
             runtime.audioAnalysis.runDisabledWithoutFile &&
             runtime.audioAnalysis.modeButtons === 2 &&
             runtime.audioAnalysis.secretInputs === 0
+        : example.id === "markdown-reader"
+          ? runtime.markdownReader?.ready === "true" &&
+            !runtime.markdownReader.error &&
+            runtime.markdownReader.initialSvg >= 1 &&
+            runtime.markdownReader.initialHeading === "Markdown 阅读器" &&
+            runtime.markdownReader.sourceVisible &&
+            runtime.markdownReader.sourceCarried &&
+            runtime.markdownReader.backToRender &&
+            runtime.markdownReader.editedSvg >= 1 &&
+            runtime.markdownReader.editedHeading === "冒烟标题" &&
+            runtime.markdownReader.saveButtonPresent &&
+            runtime.markdownReader.secretInputs === 0
         : runtime.hasLargeText;
     const senderId = exampleView.webContents.id;
     let closedCleanly = null;
@@ -1721,6 +1808,51 @@ async function runSmokeCheck(dataRoot) {
       throw new Error(`示例房间运行检查失败：${JSON.stringify(result)}`);
     }
   }
+  const roomOrderUi = await mainWindow.webContents.executeJavaScript(`(async () => {
+    if (document.getElementById("appShell").dataset.sidebarState !== "full") applySidebarState("full", { persist: false });
+    await new Promise(resolve => setTimeout(resolve, 60));
+    const rows = [...document.querySelectorAll('#roomList .roomItemRow[data-room-id]')];
+    if (rows.length < 2) return { error: "房间不足两行", rows: rows.length };
+    const beforeIds = rows.map(row => row.dataset.roomId);
+    const source = rows[1], target = rows[0];
+    const sourceButton = source.querySelector(".roomItem");
+    const transfer = new DataTransfer();
+    const rect = target.getBoundingClientRect();
+    sourceButton.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }));
+    target.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, clientY: rect.top + 4, dataTransfer: transfer }));
+    const indicator = target.classList.contains("drop-above") && sourceButton.classList.contains("dragging");
+    target.dispatchEvent(new DragEvent("drop", { bubbles: true, clientY: rect.top + 4, dataTransfer: transfer }));
+    sourceButton.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: transfer }));
+    await new Promise(resolve => setTimeout(resolve, 80));
+    const afterIds = [...document.querySelectorAll('#roomList .roomItemRow[data-room-id]')].map(row => row.dataset.roomId);
+    const persistedRaw = localStorage.getItem("zhibian.sidebar.roomOrder.v1");
+    const persisted = persistedRaw ? JSON.parse(persistedRaw) : null;
+    const homeFirst = document.querySelector('#installedRoomsGrid .installedRoomCard')?.dataset.roomId || "";
+    applySidebarState("hidden", { persist: false });
+    return {
+      beforeIds, afterIds, indicator, persisted, homeFirst,
+      reordered: afterIds[0] === beforeIds[1] && afterIds[1] === beforeIds[0] && afterIds.slice(2).join(",") === beforeIds.slice(2).join(","),
+      persistedMatches: Array.isArray(persisted) && persisted[0] === beforeIds[1],
+      homeSynced: homeFirst === beforeIds[1]
+    };
+  })()`);
+  if (!roomOrderUi.reordered || !roomOrderUi.persistedMatches || !roomOrderUi.indicator || !roomOrderUi.homeSynced) {
+    throw new Error(`房间列表拖动排序检查失败：${JSON.stringify(roomOrderUi)}`);
+  }
+  const shortcutRoomId = "cn.zhibian.example.meeting-actions";
+  if (openRoomRequestFromArguments([`--open-room=${shortcutRoomId}`]) !== shortcutRoomId || openRoomRequestFromArguments(["--open-room=bad id"]) !== null) {
+    throw new Error("启动参数房间解析检查失败");
+  }
+  const shortcutCreated = await createRoomDesktopShortcut(shortcutRoomId);
+  if (!fs.existsSync(shortcutCreated.shortcutPath)) throw new Error(`房间桌面快捷方式未生成：${shortcutCreated.shortcutPath}`);
+  broadcastWorkbench("workbench:roomShortcutRequested", shortcutRoomId);
+  const shortcutWindowDeadline = Date.now() + 8000;
+  while (!roomViews.detachedWindows.has(shortcutRoomId) && Date.now() < shortcutWindowDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  if (!roomViews.detachedWindows.has(shortcutRoomId)) throw new Error("快捷方式打开链路未产生独立窗口");
+  roomViews.detachedWindows.get(shortcutRoomId)?.window.close();
+  await new Promise(resolve => setTimeout(resolve, 120));
   const oldRoomId = getExamplePackages().at(-1).roomId;
   const newRoomId = "cn.zhibian.smoke.embedded";
   const settingsAfterInstall = await mainWindow.webContents.executeJavaScript(`(async () => {
@@ -1912,6 +2044,7 @@ async function runSmokeCheck(dataRoot) {
       dialogClosed: !document.getElementById("networkDialog").open,
       enabled: state.networkPolicy?.roomNetworkEnabled === true,
       summary: document.getElementById("networkSummaryInline").textContent,
+      navSummaryEnabled: document.getElementById("networkSummaryNav").textContent,
       dotOnline: document.getElementById("networkDot").classList.contains("online"),
       aiIndependent,
       advancedCollapsed,
@@ -1931,9 +2064,12 @@ async function runSmokeCheck(dataRoot) {
   const unauthorizedNetworkRequest = await customView.webContents.executeJavaScript(`window.room.network.request({url:"https://other.example/private"}).then(()=>"unexpected").catch((error)=>error.message)`);
   await mainWindow.webContents.executeJavaScript(`(async()=>{state.networkPolicy=await window.workbench.setRoomNetworkEnabled(false);renderNetworkPolicy();})()`);
   const disabledAgainRequest = await customView.webContents.executeJavaScript(`window.room.network.request({url:"https://api.example.com/smoke"}).then(()=>"unexpected").catch((error)=>error.message)`);
+  const navSummaryDisabled = await mainWindow.webContents.executeJavaScript(`document.getElementById("networkSummaryNav").textContent`);
   const networkEvents = await customView.webContents.executeJavaScript(`window.__zhibianNetworkEvents`);
   const networkResult = {
     ui: networkUiResult,
+    navSummaryEnabled: networkUiResult.navSummaryEnabled,
+    navSummaryDisabled,
     disabledNetworkStatus,
     disabledNetworkRequest,
     enabledNetworkStatus,
@@ -1949,6 +2085,8 @@ async function runSmokeCheck(dataRoot) {
     !disabledNetworkRequest.includes("主工作台尚未允许") ||
     !networkUiResult.dialogClosed ||
     !networkUiResult.enabled ||
+    networkUiResult.navSummaryEnabled !== "联网已开启" ||
+    navSummaryDisabled !== "联网已关闭" ||
     !networkUiResult.dotOnline ||
     !networkUiResult.aiIndependent ||
     !networkUiResult.advancedCollapsed ||
@@ -2312,8 +2450,8 @@ async function runSmokeCheck(dataRoot) {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const activeBeforeContextExport = state.activeRoomId;
     const targetRoom = state.rooms.find((room) => room.id !== activeBeforeContextExport) || state.rooms[0];
-    const targetIndex = state.rooms.findIndex((room) => room.id === targetRoom?.id);
-    document.querySelectorAll("#roomList .roomItem")[targetIndex]?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 120, clientY: 120 }));
+    // 拖动排序上线后，列表 DOM 顺序不再保证与 state.rooms 一致，按房间 ID 定位。
+    document.querySelector('#roomList .roomItemRow[data-room-id="' + targetRoom.id + '"] .roomItem')?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 120, clientY: 120 }));
     result.contextExportAction = document.querySelector('#roomContextMenu [data-room-context-action="export"]')?.textContent;
     document.querySelector('#roomContextMenu [data-room-context-action="export"]')?.click();
     const exportDeadline = Date.now() + 3000;
@@ -2636,6 +2774,8 @@ async function bootstrap() {
     broadcastWorkbench("workbench:assistantEvent", payload);
     if (payload.openRoomId) broadcastWorkbench("workbench:openRoomRequested", payload.openRoomId);
   } }).init();
+  scheduler = await new (require("./room-schedule-service.cjs").RoomScheduleService)({ roomStore, actions: roomActions, assistant: workbenchAssistant, aiService, onChange: () => broadcastWorkbench("workbench:schedulesChanged", {}) }).init();
+  workbenchAssistant.scheduler = scheduler;
   roomAgent = await new RoomAgentService({
     roomStore,
     aiService,
@@ -2672,6 +2812,7 @@ async function bootstrap() {
     roomAgent,
     roomActions,
     workbenchAssistant,
+    scheduler,
     blobService: assistantBlobs,
     largeText,
     networkService,
@@ -2685,10 +2826,16 @@ async function bootstrap() {
     takePendingRoomImports: () => {
       externalRoomConsumerReady = true;
       return pendingExternalRoomPaths.splice(0);
-    }
+    },
+    takePendingOpenRoomRequests: () => {
+      openRoomConsumerReady = true;
+      return pendingOpenRoomRequests.splice(0);
+    },
+    createRoomShortcut: (roomId) => createRoomDesktopShortcut(roomId)
   });
 
   mainWindow.webContents.once("did-finish-load", () => {
+    scheduler.start();
     if (smokeMode) runSmokeCheck(dataRoot).catch(async (error) => {
       console.error("WORKBENCH_SMOKE_FAILED", error);
       app.exitCode = 1;
@@ -2713,6 +2860,7 @@ if (runtimeCheckInput) {
 
 app.on("window-all-closed", () => app.quit());
 app.on("before-quit", () => {
+  scheduler?.dispose().catch(error => console.error("关闭定时任务失败", error));
   workbenchAssistant?.dispose().catch(error => console.error("关闭工作台助手失败", error));
   roomActions?.dispose().catch(error => console.error("关闭房间操作失败", error));
   backgroundResidency?.beginQuit();

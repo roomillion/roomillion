@@ -5,6 +5,17 @@ const path = require("node:path");
 const { ROOM_ID_PATTERN, normalizeNetworkOrigin } = require("./manifest.cjs");
 
 const PERMISSION_DEFINITIONS = Object.freeze({
+  "schedules.manage": Object.freeze({ key: "schedules.manage", domain: "schedules", value: "manage", title: "安排房间定时任务", description: "允许房间保存、修改和取消自己的定时任务，到时通过工作台执行该房间已声明的操作。工作台需保持运行，安卓可能受系统省电限制。", risk: "medium", required: false }),
+  "location.approximate": Object.freeze({
+    key: "location.approximate", domain: "location", value: "approximate",
+    title: "获取大致位置（安卓）", description: "仅安卓前台房间可在系统授权后单次获取大致位置，用于当地天气等功能；不会持续或后台定位。桌面端暂不提供定位接口。",
+    risk: "high", required: false
+  }),
+  "media.microphone": Object.freeze({
+    key: "media.microphone", domain: "media", value: "microphone",
+    title: "使用麦克风", description: "允许房间采集麦克风声音。上传声音还需要对应服务的联网授权。不会开放摄像头或屏幕录制。",
+    risk: "high", required: false
+  }),
   "multiplayer.host": Object.freeze({ key: "multiplayer.host", domain: "multiplayer", value: "host", title: "在局域网创建联机游戏", description: "通过工作台监听玩家连接并交换房间消息；电脑和安卓均可开房，不需要互联网。", risk: "medium", required: false }),
   "multiplayer.join": Object.freeze({ key: "multiplayer.join", domain: "multiplayer", value: "join", title: "加入局域网游戏", description: "使用你提供的加入信息连接同版本房间的主机，交换游戏消息。", risk: "medium", required: false }),
   "database.private": Object.freeze({
@@ -124,6 +135,11 @@ const PERMISSION_DEFINITIONS = Object.freeze({
     risk: "high",
     required: false
   }),
+  "browser.read": Object.freeze({
+    key: "browser.read", domain: "browser", value: "read", title: "读取已打开网页的文字与链接",
+    description: "允许房间和房间管家读取此房间浏览器中的网页正文、标题与链接，包括已登录页面；不读取密码框、Cookie或站点存储，不提供任意脚本执行。",
+    risk: "high", required: false
+  }),
   "browser.download": Object.freeze({
     key: "browser.download",
     domain: "browser",
@@ -186,6 +202,9 @@ function clone(value) {
 
 function keysForPermissions(permissions = {}) {
   const keys = [];
+  if (permissions.schedules?.includes("manage")) keys.push("schedules.manage");
+  if (permissions.location?.includes("approximate")) keys.push("location.approximate");
+  if (permissions.media?.includes("microphone")) keys.push("media.microphone");
   if (Array.isArray(permissions.multiplayer)) for (const value of permissions.multiplayer) if (PERMISSION_DEFINITIONS[`multiplayer.${value}`]) keys.push(`multiplayer.${value}`);
   if (permissions.database === "private") keys.push("database.private");
   if (Array.isArray(permissions.files)) {
@@ -233,6 +252,9 @@ function permissionsForKeys(requestedPermissions, selectedKeys) {
   }
 
   const granted = {};
+  if (selected.has("schedules.manage")) granted.schedules = ["manage"];
+  if (selected.has("location.approximate")) granted.location = ["approximate"];
+  if (selected.has("media.microphone")) granted.media = ["microphone"];
   const multiplayer = [...selected].filter(key => key.startsWith("multiplayer.")).map(key => key.slice("multiplayer.".length));
   if (multiplayer.length) granted.multiplayer = multiplayer;
   if (selected.has("database.private")) granted.database = "private";
@@ -256,8 +278,8 @@ function permissionsForKeys(requestedPermissions, selectedKeys) {
   const browser = [...selected]
     .filter((key) => key.startsWith("browser."))
     .map((key) => key.slice("browser.".length));
-  if (browser.includes("download") && !browser.includes("navigate")) {
-    throw new Error("浏览器下载权限需要同时授予浏览网页权限");
+  if ((browser.includes("download") || browser.includes("read")) && !browser.includes("navigate")) {
+    throw new Error("浏览器下载或读取权限需要同时授予浏览网页权限");
   }
   if (browser.length) granted.browser = browser;
   const credentials = [...selected]
@@ -369,6 +391,8 @@ class PermissionService {
 
   has(roomId, domain, value) {
     const permissions = this.getGrantedPermissions(roomId);
+    if (domain === "schedules") return Array.isArray(permissions.schedules) && (!value || permissions.schedules.includes(value));
+    if (domain === "media") return Array.isArray(permissions.media) && (!value || permissions.media.includes(value));
     if (domain === "multiplayer") return Array.isArray(permissions.multiplayer) && (!value || permissions.multiplayer.includes(value));
     if (domain === "database") return permissions.database === "private";
     if (domain === "files") return Array.isArray(permissions.files) && permissions.files.includes(value);

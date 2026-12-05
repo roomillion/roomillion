@@ -536,7 +536,7 @@ class DataBackupService {
       kind: ROOM_TRANSFER_KIND,
       formatVersion: ROOM_TRANSFER_FORMAT_VERSION,
       contents: includeData ? "app-and-data" : "app-only",
-      room: { id: room.id, name: room.name, version: room.version },
+      room: { id: room.sourceRoomId || room.id, name: room.name, version: room.version },
       createdAt,
       app: { path: ROOM_TRANSFER_APP_FILE, bytes: appStats.size, sha256: appSha256 },
       data: includeData ? {
@@ -600,7 +600,7 @@ class DataBackupService {
       if (normalizedPassword) {
         const archiveBuffer = await fsp.readFile(archivePath);
         const envelope = await encryptTransferArchive({
-          room,
+          room: { ...room, id: room.sourceRoomId || room.id },
           contents: built.manifest.contents,
           archiveBuffer,
           password: normalizedPassword,

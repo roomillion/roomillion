@@ -20,6 +20,19 @@ async function event(value, owner, type) {
 }
 const drain = (value, owner) => value.read(owner, { timeoutMs: 0 });
 
+test("same-package room copies keep distinct LAN lifetimes while revocation applies to the package", async t => {
+  const value = service(t);
+  const original = await value.create("original", room);
+  const copy = await value.create("copy", { ...room, runtimeId: "local.roomillion.instance." + "a".repeat(32) });
+  assert.equal(parseInvitation(original.invitations[0].invitation, room).roomId, room.id);
+  assert.equal(parseInvitation(copy.invitations[0].invitation, room).roomId, room.id);
+  value.closeRoom(room.id);
+  assert.equal(value.getStatus("original").connected, false);
+  assert.equal(value.getStatus("copy").connected, true);
+  value.closeUnauthorized(room.id, []);
+  assert.equal(value.getStatus("copy").connected, false);
+});
+
 test("desktop host uses a fresh self-signed certificate with a matching invitation pin", async () => {
   const a = await createLanCertificate(), b = await createLanCertificate();
   const cert = new crypto.X509Certificate(a.cert);

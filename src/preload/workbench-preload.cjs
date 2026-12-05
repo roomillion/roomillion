@@ -3,6 +3,17 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("workbench", Object.freeze({
+  schedules: Object.freeze({
+    meta: () => ipcRenderer.invoke("workbench:scheduleMeta"),
+    health: () => ipcRenderer.invoke("workbench:scheduleHealth"),
+    list: () => ipcRenderer.invoke("workbench:scheduleList"),
+    create: input => ipcRenderer.invoke("workbench:scheduleCreate", input),
+    update: (id, patch) => ipcRenderer.invoke("workbench:scheduleUpdate", id, patch),
+    remove: id => ipcRenderer.invoke("workbench:scheduleRemove", id),
+    runNow: id => ipcRenderer.invoke("workbench:scheduleRunNow", id),
+    cancel: id => ipcRenderer.invoke("workbench:scheduleCancel", id),
+    onChange: listener => { const callback = () => listener(); ipcRenderer.on("workbench:schedulesChanged", callback); return () => ipcRenderer.removeListener("workbench:schedulesChanged", callback); }
+  }),
   assistant: Object.freeze({
     list: () => ipcRenderer.invoke("workbench:assistantList"),
     create: () => ipcRenderer.invoke("workbench:assistantCreate"),
@@ -24,6 +35,14 @@ contextBridge.exposeInMainWorld("workbench", Object.freeze({
   setTheme: (themeId) => ipcRenderer.invoke("workbench:setTheme", themeId),
   setViewport: (bounds) => ipcRenderer.invoke("workbench:setViewport", bounds),
   openRoom: (roomId) => ipcRenderer.invoke("workbench:openRoom", roomId),
+  openAnotherRoom: roomId => ipcRenderer.invoke("workbench:openAnotherRoom", roomId),
+  renameRoomPage: (roomId, title) => ipcRenderer.invoke("workbench:renameRoomPage", roomId, title),
+  deleteRoomInstance: roomId => ipcRenderer.invoke("workbench:deleteRoomInstance", roomId),
+  onRoomInstancesChanged: callback => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("workbench:roomInstancesChanged", listener);
+    return () => ipcRenderer.removeListener("workbench:roomInstancesChanged", listener);
+  },
   hideRoom: () => ipcRenderer.invoke("workbench:hideRoom"),
   closeRoom: (roomId) => ipcRenderer.invoke("workbench:closeRoom", roomId),
   detachRoom: (roomId, options) => ipcRenderer.invoke("workbench:detachRoom", roomId, options),
@@ -75,6 +94,8 @@ contextBridge.exposeInMainWorld("workbench", Object.freeze({
   deleteCredential: (alias) => ipcRenderer.invoke("workbench:deleteCredential", alias),
   setRoomNetworkEnabled: (enabled) => ipcRenderer.invoke("workbench:setRoomNetworkEnabled", enabled),
   importProviderConfig: () => ipcRenderer.invoke("workbench:importProviderConfig"),
+  createRoomShortcut: (roomId) => ipcRenderer.invoke("workbench:createRoomShortcut", roomId),
+  takePendingOpenRoomRequests: () => ipcRenderer.invoke("workbench:takePendingOpenRoomRequests"),
   fetchProviderModels: (payload) => ipcRenderer.invoke("workbench:fetchProviderModels", payload),
   testProvider: (profileId) => ipcRenderer.invoke("workbench:testProvider", profileId),
   listRoomAgentSessions: () => ipcRenderer.invoke("workbench:listRoomAgentSessions"),
@@ -131,6 +152,11 @@ contextBridge.exposeInMainWorld("workbench", Object.freeze({
     const listener = (_event, packagePath) => callback(packagePath);
     ipcRenderer.on("workbench:roomImportRequested", listener);
     return () => ipcRenderer.removeListener("workbench:roomImportRequested", listener);
+  },
+  onRoomShortcutRequested: (callback) => {
+    const listener = (_event, roomId) => callback(roomId);
+    ipcRenderer.on("workbench:roomShortcutRequested", listener);
+    return () => ipcRenderer.removeListener("workbench:roomShortcutRequested", listener);
   },
   onAiStateChanged: (callback) => {
     const listener = (_event, state) => callback(state);

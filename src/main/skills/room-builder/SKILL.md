@@ -27,6 +27,8 @@
 
 使用 DOM API 构建动态内容。业务数据使用 `window.room.storage`、`window.room.db` 或 `window.room.vector`；文件、AI、网络和浏览器功能使用对应的 `window.room` SDK。需要什么能力就声明什么能力，不额外申请无关权限。
 
+适合被工作台助手调度的房间，可在 `begin_custom_room.actions` 声明主要业务操作，并在启动时用 `room.actions.register(id,handler)` 接入；按钮与操作共用业务函数。由 AI 按需求决定开放哪些操作，不增加固定问卷或强制接入步骤。模型选择操作先提供可用配置 ID；长流程报告进度并响应取消，失败后保留原任务以便继续；需要交付文件时用 `room.artifacts.put` 保存并返回 `{artifacts:[item.id]}`。可把“配置→运行→生成文件”组合为一个完整操作，避免助手拿到启动结果就误报完成。
+
 ## 内置能力
 
 先调用 `inspect_room_capabilities` 获取当前版本的模块和 SDK 目录。可按需求使用本地内置的表格、图表、搜索、富文本、PDF、Office、Three.js、Rapier、Canvas、地图、数学及其他模块。不要使用 CDN、运行时下载或未列入目录的 npm 包。
@@ -55,7 +57,9 @@
 
 所有 `scenarios` 按顺序共享当前页面和数据，`reload` 保留该时刻的数据；独立场景需自行准备输入，不能在前一场景清空后断言重载仍恢复更早的数据。默认导出模拟用户取消；成功导出可用 `mocks.captureExports:true`，需在同轮测试保存与取消时用 `mocks.exportDecisions:['save','cancel']` 按打开保存对话框的顺序指定。实际导出只写隔离临时目录，报告记录文件大小、PDF 页数等证据，不操作用户文件。
 
-可复用宿主能力优先通过 `capabilities.tools` 声明版本化工具 ID，再用 `room.tools.list()/call()` 调用。需要第三方 API 密钥时声明 `capabilities.credentials` 别名和匹配的精确网络源；房间只用 `room.credentials.list()` 查看状态，并给 `room.network` 传 `credentialAlias`，不要在源码、数据库或提示词中保存明文。
+可复用宿主能力优先通过 `capabilities.tools` 声明版本化工具 ID，再用 `room.tools.list()/call()` 调用。需要第三方 API 密钥时声明 `capabilities.credentials` 别名和匹配的精确网络源；`room.credentials.set({alias,origin,headerName?,prefix?,value,remember?})` 可保存本房间独立的密钥，`list()` 只查看元数据，`remove(alias)` 只删除本房间的配置；给 `room.network` 传 `credentialAlias`，不要在源码、数据库或提示词中保存明文。`remember:true` 需要系统安全存储；不可用时仅保留当前会话，不降级为明文持久保存。
+
+房间录音声明 `capabilities.media:['microphone']`，用户授权后用 `navigator.mediaDevices.getUserMedia({audio:true,video:false})` 采集音频，可用 AudioWorklet；结束时停止所有 tracks。更新后的安卓宿主也支持，另需系统录音授权，仅前台使用；AudioContext 在用户点击时启用并共用于录音、播放，避免异步授权后无法启动音频。摄像头和屏幕采集仍禁用。播放可用 AudioContext 或本地 blob/data 音频。网络实时响应可用 `open({...,requestId})`、`read(token,{maxBytes,waitForBytes:false})`，不必等块填满；`cancel(requestId)` 可连同响应头等待一起取消。所有接口按房间隔离。安卓仅连接已声明和授权的 HTTPS 源，大正文由桥接层分块上传。
 
 需要联网时声明精确服务源并使用 `room.network`；需要网页交互时使用 `room.browser`；大文件和大导出使用分块接口。
 

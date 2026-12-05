@@ -291,6 +291,7 @@ class GitService {
   async restoreCheckpoint(roomId, checkpointId) {
     assertRoomId(roomId);
     if (typeof checkpointId !== "string" || !COMMIT_PATTERN.test(checkpointId)) throw new Error("检查点 ID 无效");
+    await this.roomStore.beforeProgramChange?.(roomId);
     return this.enqueue(roomId, async () => {
       const currentRoom = this.roomStore.getRoom(roomId);
       if (!currentRoom) throw new Error("房间不存在");

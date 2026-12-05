@@ -11,7 +11,7 @@
   <main class="browserShell">
     <h1 class="visuallyHidden">千万间浏览器</h1>
     <section class="tabStrip" aria-label="网页标签">
-      <div id="tabs" class="tabs"></div>
+      <div id="tabs" class="tabs" role="tablist"></div>
       <button id="newTabButton" class="iconButton newTabButton" type="button" title="新建标签" aria-label="新建标签">＋</button>
     </section>
 
@@ -30,9 +30,12 @@
       <button class="goButton" type="submit">前往</button>
       <button id="bookmarkButton" class="iconButton" type="button" title="收藏当前页面" aria-label="收藏当前页面">☆</button>
       <button id="libraryButton" class="libraryButton" type="button" aria-expanded="false">收藏与历史</button>
-      <span id="networkBadge" class="networkBadge">离线</span>
+
     </form>
 
+    <div class="utilityBar"><button id="readButton" type="button" class="quietButton">正文阅读</button><button id="exportPageButton" type="button" class="quietButton">导出正文</button><button id="reopenTabButton" type="button" class="quietButton">恢复关闭页</button><button id="restoreTabsButton" type="button" class="quietButton" hidden>恢复上次标签</button><button id="stopWork" type="button" class="dangerButton" hidden>停止处理</button><span id="networkBadge" class="networkBadge">离线</span></div>
+    <form id="findForm" class="findBar"><label class="visuallyHidden" for="findInput">在页面中查找</label><input id="findInput" type="search" maxlength="500" placeholder="在网页中查找文字"><button type="submit" class="textButton">查找</button><button id="findPrevious" type="button" aria-label="上一个匹配">↑</button><span id="findStatus">0 / 0</span><button id="findNext" type="button" aria-label="下一个匹配">↓</button></form>
+    <div id="errorBanner" class="errorBanner" role="status" hidden><span id="errorText"></span><button id="dismissError" type="button" aria-label="收起提示">×</button></div>
     <section id="permissionPrompt" class="permissionPrompt" hidden aria-live="assertive">
       <div><strong id="permissionTitle">网站请求权限</strong><small id="permissionOrigin"></small></div>
       <span class="spacer"></span>
@@ -43,20 +46,22 @@
     <section id="libraryPanel" class="libraryPanel" hidden>
       <div class="libraryColumn">
         <div class="sectionHeading"><strong>收藏夹</strong><button id="clearBookmarksButton" type="button" class="textButton">清空</button></div>
-        <div id="bookmarksList" class="savedList"></div>
+        <input id="bookmarkSearch" type="search" maxlength="200" placeholder="搜索收藏" aria-label="搜索收藏"><div id="bookmarksList" class="savedList"></div><div class="savedPaging"><button id="bookmarkPrevious" type="button">上一页</button><span id="bookmarkPage">暂无记录</span><button id="bookmarkNext" type="button">下一页</button></div><button id="newBookmarkButton" type="button" class="textButton">新增收藏</button>
       </div>
       <div class="libraryColumn">
         <div class="sectionHeading"><strong>最近历史</strong><button id="clearHistoryButton" type="button" class="textButton">清空</button></div>
-        <div id="historyList" class="savedList"></div>
+        <input id="historySearch" type="search" maxlength="200" placeholder="搜索历史" aria-label="搜索历史"><div id="historyList" class="savedList"></div><div class="savedPaging"><button id="historyPrevious" type="button">上一页</button><span id="historyPage">暂无记录</span><button id="historyNext" type="button">下一页</button></div>
       </div>
       <div class="privacyColumn">
-        <strong>浏览数据</strong>
+        <strong>本次运行的下载</strong><div id="downloadList" class="downloadList"></div><strong>浏览数据</strong>
         <small>清理此房间独立保存的 Cookie、站点存储和缓存，不影响其他房间。</small>
+        <button id="undoSavedButton" type="button" class="quietButton" hidden>撤销刚才移除</button>
         <button id="clearBrowserDataButton" type="button" class="dangerButton">清理浏览数据</button>
       </div>
     </section>
 
     <section id="browserSurface" class="browserSurface" aria-label="网页显示区域">
+      <article id="readerPane" class="readerPane" hidden><header><h2 id="readerTitle">网页正文</h2><p id="readerSource"></p><div class="readerControls"><select id="readerMode" aria-label="文字范围"><option value="main">优先提取正文</option><option value="page">整页可见文字</option></select><button id="readerRefresh" type="button">刷新正文</button><button id="readerPrevious" type="button">上一段</button><span id="readerPage"></span><button id="readerNext" type="button">下一段</button></div><p class="readerNote">当前页面的文字快照，不包含画布、嵌入页面或尚未加载的内容。</p></header><pre id="readerText"></pre></article>
       <div id="emptyState" class="emptyState">
         <div class="brandMark">智</div>
         <p class="eyebrow">ROOMILLION BROWSER ROOM</p>
@@ -73,6 +78,9 @@
     </footer>
     <div id="toast" class="toast" hidden></div>
   </main>
+  <dialog id="bookmarkDialog"><form id="bookmarkForm"><h2>编辑收藏</h2><label>标题<input id="editTitle" maxlength="500"></label><label>完整网址<input id="editUrl" type="url" required></label><p id="editError" role="status"></p><div class="dialogActions"><button id="cancelEdit" type="button" data-lock>取消</button><button type="submit" class="primaryButton" data-lock>保存收藏</button></div></form></dialog>
+  <dialog id="confirmDialog"><h2>确认清理</h2><p id="confirmText"></p><div class="dialogActions"><button id="cancelConfirm" type="button" data-lock>取消</button><button id="acceptConfirm" type="button" class="dangerButton" data-lock>确认清理</button></div></dialog>
+  <script src="./browser-library.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

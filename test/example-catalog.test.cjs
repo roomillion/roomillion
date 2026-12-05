@@ -11,9 +11,9 @@ const { extractAndValidate, packDirectory } = require("../src/main/room-package.
 
 const projectRoot = path.resolve(__dirname, "..");
 
-test("public sources and all distribution configs contain only the eight approved examples", async () => {
+test("public sources and all distribution configs contain only the nine approved examples", async () => {
   const approvedIds = [
-    "ai-debate", "ai-model-benchmark", "audio-analysis", "browser", "document-workbench", "inventory", "meeting-actions", "offline-3d-collector"
+    "ai-debate", "ai-model-benchmark", "audio-analysis", "browser", "document-workbench", "inventory", "markdown-reader", "meeting-actions", "offline-3d-collector"
   ];
   assert.deepEqual(EXAMPLE_CATALOG.map((example) => example.id).sort(), approvedIds);
   const sourceEntries = await fsp.readdir(path.join(projectRoot, "examples"), { withFileTypes: true });
@@ -34,8 +34,8 @@ test("public sources and all distribution configs contain only the eight approve
   }
 });
 
-test("example catalog exposes eight unique portable rooms", async () => {
-  assert.equal(EXAMPLE_CATALOG.length, 8);
+test("example catalog exposes nine unique portable rooms", async () => {
+  assert.equal(EXAMPLE_CATALOG.length, 9);
   assert.equal(new Set(EXAMPLE_CATALOG.map((item) => item.id)).size, EXAMPLE_CATALOG.length);
   assert.equal(new Set(EXAMPLE_CATALOG.map((item) => item.roomId)).size, EXAMPLE_CATALOG.length);
   for (const example of EXAMPLE_CATALOG) {
@@ -43,6 +43,7 @@ test("example catalog exposes eight unique portable rooms", async () => {
     const manifest = validateManifest(JSON.parse(await fsp.readFile(path.join(sourceRoot, "manifest.json"), "utf8")));
     assert.equal(manifest.id, example.roomId);
     assert.equal(manifest.name, example.name);
+    assert.ok(manifest.actions?.length > 0, `${example.id} must expose callable assistant actions`);
     assert.deepEqual(manifest.permissions.network, []);
     for (const requiredFile of ["app/index.html", "app/styles.css", "app/app.js"]) {
       assert.equal((await fsp.stat(path.join(sourceRoot, ...requiredFile.split("/")))).isFile(), true);
@@ -61,7 +62,7 @@ test("example catalog exposes eight unique portable rooms", async () => {
     if (program.includes("room.ai.generate")) assert.ok(manifest.permissions.ai?.roles?.length);
     if (program.includes("room.browser.")) assert.ok(manifest.permissions.browser?.includes("navigate"));
     if (example.id === "browser") {
-      assert.deepEqual(manifest.permissions.browser, ["navigate", "download"]);
+      assert.deepEqual(manifest.permissions.browser, ["navigate", "read", "download"]);
       assert.equal(manifest.permissions.database, "private");
       assert.match(program, /room\.browser\.setViewport/);
       assert.match(program, /await reportViewport\(\)/);
@@ -71,7 +72,8 @@ test("example catalog exposes eight unique portable rooms", async () => {
     }
     if (example.id === "ai-debate") {
       assert.match(program, /room\.ai\.listModels/);
-      assert.match(program, /room\.ai\.generate\(prompt, \{ profileId \}\)/);
+      assert.match(program, /room\.ai\.generate\(prompt, \{ profileId, requestId,/);
+      assert.deepEqual(manifest.actions.map(action => action.id), ["list-models", "configure", "run-debate", "get-debate", "resume-debate", "export", "list-debates", "read-message", "select-debate", "replace-models", "new-debate", "pause", "submit-human", "remove-debate"]);
       assert.doesNotMatch(program, /apiKey|baseUrl|fetch\(|EventSource/);
       assert.ok(manifest.permissions.files.includes("export"));
     }
@@ -80,8 +82,13 @@ test("example catalog exposes eight unique portable rooms", async () => {
       assert.ok(manifest.permissions.ai.roles.includes("general"));
       assert.ok(manifest.permissions.ai.roles.includes("vision"));
       assert.match(program, /room\.ai\.listModels/);
-      assert.match(program, /room\.ai\.generate\(result\.item\.prompt/);
-      assert.match(program, /images, maxTokens/);
+      const benchmarkCore = await fsp.readFile(path.join(sourceRoot, "app/benchmark-core.js"), "utf8");
+      assert.match(benchmarkCore, /ai\.generate\(result\.item\.prompt/);
+      assert.match(benchmarkCore, /images, maxTokens/);
+      assert.ok(manifest.actions.some(action => action.id === "run"));
+      assert.ok(manifest.actions.some(action => action.id === "resume"));
+      assert.ok(manifest.actions.some(action => action.id === "compare"));
+      assert.ok(manifest.permissions.files.includes("export"));
       assert.match(program, /CREATE TABLE IF NOT EXISTS benchmark_runs/);
       assert.match(program, /CREATE TABLE IF NOT EXISTS benchmark_custom_cases/);
       assert.match(program, /suite_version/);
@@ -110,12 +117,36 @@ test("example catalog exposes eight unique portable rooms", async () => {
       assert.ok(manifest.permissions.files.includes("pick"));
       assert.ok(manifest.permissions.files.includes("export"));
       assert.match(program, /room\.ai\.listModels/);
-      assert.match(program, /audio: \[\{ data: new Uint8Array\(state\.file\.data\) \}\]/);
+      const audioCore = await fsp.readFile(path.join(sourceRoot, "app/audio-core.js"), "utf8");
+      assert.match(audioCore, /audio: \[\{ blobId: source\.id \}\]/);
+      assert.match(audioCore, /CREATE TABLE IF NOT EXISTS audio_runs/);
       assert.match(program, /supportsAudio/);
       assert.match(program, /room\.files\.openBinary\(\{ extensions: AUDIO_EXTENSIONS, maxBytes: state\.maxAudioBytes \}\)/);
       assert.match(program, /room\.files\.readBinary\(/);
       assert.match(program, /room\.files\.closeBinary\(/);
-      assert.match(program, /room\.files\.exportText\("会议记录\.md"/);
+      assert.match(program, /room\.files\.exportText\(output\.name, output\.text\)/);
+      assert.deepEqual(manifest.actions.map(action => action.id), ["list-models", "list-audio", "import-audio", "analyze", "list-results", "get-result", "export", "remove-result", "remove-audio"]);
+      assert.doesNotMatch(program, /apiKey|baseUrl|fetch\(|EventSource/);
+    }
+    if (example.id === "markdown-reader") {
+      assert.equal(manifest.permissions.database, "private");
+      for (const key of ["pick", "export", "directoryRead", "directoryWrite"]) {
+        assert.ok(manifest.permissions.files.includes(key), `files 权限缺少 ${key}`);
+      }
+      assert.equal(manifest.permissions.ai, undefined);
+      for (const moduleId of ["document.markdown@1", "diagram.mermaid@1", "security.sanitize@1"]) {
+        assert.ok(manifest.hostModules.includes(moduleId), `hostModules 缺少 ${moduleId}`);
+      }
+      assert.match(program, /marked\.parse/);
+      assert.match(program, /DOMPurify\.sanitize/);
+      assert.match(program, /mermaid\.initialize/);
+      assert.match(program, /mermaid\.render/);
+      assert.match(program, /room\.files\.pickBinary\(\{ extensions: MARKDOWN_EXTENSIONS \}\)/);
+      assert.match(program, /room\.files\.openDirectory\(\{ mode: "readwrite" \}\)/);
+      assert.match(program, /room\.files\.listDirectory\(/);
+      assert.match(program, /room\.files\.readDirectoryFile\(/);
+      assert.match(program, /room\.files\.writeDirectoryFile\(state\.grant\.id, state\.source\.relativePath, text\)/);
+      assert.match(program, /room\.files\.exportText\(state\.source\.name, text\)/);
       assert.doesNotMatch(program, /apiKey|baseUrl|fetch\(|EventSource/);
     }
   }

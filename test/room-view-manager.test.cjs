@@ -26,8 +26,8 @@ class FakeWebContents extends EventEmitter {
     this.focusCount = 0;
     this.session = {
       protocol: { isProtocolHandled: () => true, handle: () => {} },
-      setPermissionRequestHandler: () => {},
-      setPermissionCheckHandler: () => {}
+      setPermissionRequestHandler: handler => { this.permissionRequest = handler; },
+      setPermissionCheckHandler: handler => { this.permissionCheck = handler; }
     };
   }
 
@@ -133,8 +133,63 @@ function fixture({ cursor = { x: 1600, y: 300 }, windowStatePath } = {}) {
       ...(windowStatePath ? { windowStatePath } : {})
     }
   );
-  return { manager, mainWindow, events };
+  return { manager, mainWindow, events, rooms };
 }
+
+test("media permission handlers allow only granted microphone requests from the owning room main frame", () => {
+  const { manager, rooms } = fixture();
+  const id = "cn.zhibian.test.room", room = rooms.get(id);
+  room.requestedPermissions = { media: ["microphone"] };
+  let granted = false;
+  manager.roomStore.hasPermission = (roomId, domain, value) => granted && roomId === id && domain === "media" && value === "microphone";
+  const view = manager.createView(id), sender = view.webContents;
+  const details = { isMainFrame: true, requestingUrl: `room://${id}/app/index.html`, mediaTypes: ["audio"] };
+  let result;
+  const request = (who = sender, permission = "media", input = details) => { sender.permissionRequest(who, permission, value => { result = value; }, input); return result; };
+  assert.equal(request(), false);
+  granted = true;
+  assert.equal(request(), true);
+  for (const input of [{ ...details, mediaTypes: ["video"] }, { ...details, mediaTypes: ["audio", "video"] }, { ...details, mediaTypes: [] }, { ...details, isMainFrame: false }, { ...details, requestingUrl: "https://evil.example" }, { ...details, requestingUrl: "room://cn.other/app/index.html" }]) assert.equal(request(sender, "media", input), false);
+  assert.equal(request({ id: sender.id }), false);
+  assert.equal(request(sender, "display-capture"), false);
+  assert.equal(request(sender, "geolocation"), false);
+  assert.equal(sender.permissionCheck(sender, "media", `room://${id}`, { ...details, mediaType: "audio" }), true);
+  assert.equal(sender.permissionCheck(sender, "media", `room://${id}`, { ...details, mediaType: "unknown" }), false);
+  room.requestedPermissions.media = [];
+  assert.equal(request(), false);
+  let reloaded = 0;
+  sender.reload = () => reloaded++;
+  room.requestedPermissions.media = ["microphone"];
+  manager.handlePermissionsChanged(id);
+  assert.equal(reloaded, 0);
+  granted = false;
+  manager.handlePermissionsChanged(id);
+  assert.equal(reloaded, 1);
+});
+
+test("copies keep separate views, partitions, dialogs and update protection while closing one leaves others running", async () => {
+  const { manager, rooms, mainWindow } = fixture();
+  const base = rooms.get("cn.zhibian.test.room");
+  const copy = { ...base, id: "local.roomillion.instance." + "a".repeat(32), sourceRoomId: base.id, pageName: "处理书 A" };
+  rooms.set(copy.id, copy);
+  await manager.open(base.id);
+  const original = manager.views.get(base.id);
+  await manager.open(copy.id);
+  const other = manager.views.get(copy.id);
+  assert.notEqual(original.options.webPreferences.partition, other.options.webPreferences.partition);
+  assert.equal(manager.getRoomIdForSender(other.webContents.id), copy.id);
+  await manager.detach(copy.id, { force: true });
+  assert.equal(manager.getDialogParent(copy.id), manager.detachedWindows.get(copy.id).window);
+  assert.equal(manager.getDialogParent(base.id), mainWindow);
+  await assert.rejects(manager.roomStore.beforeProgramChange(base.id), /多开页面正在运行/);
+  const originalSender = original.webContents.id;
+  manager.close(copy.id);
+  assert.equal(manager.getRoomIdForSender(originalSender), base.id);
+  assert.equal(original.webContents.isDestroyed(), false);
+  assert.equal(manager.views.get(base.id), original);
+  await manager.roomStore.beforeProgramChange(base.id);
+  manager.destroyAll();
+});
 
 test("file dialogs follow the room through detach and dock, and reject closed windows", async () => {
   const { manager, mainWindow } = fixture();
@@ -319,4 +374,10 @@ test("closing a detached tab destroys both its native window and room WebContent
   assert.equal(webContents.isDestroyed(), true);
   assert.equal(manager.views.has("cn.zhibian.test.room"), false);
   assert.equal(manager.detachedWindows.has("cn.zhibian.test.room"), false);
+});
+
+test("a delayed destroyed callback from a closed renderer cannot delete its replacement or browser guests", async () => {
+  const {manager}=fixture(),id="cn.zhibian.test.room",destroyed=[];manager.setBrowserService({showRoom(){},hideRoom(){},destroyRoom:roomId=>destroyed.push(roomId)});
+  await manager.open(id);const old=manager.views.get(id).webContents;old.close=()=>{old.destroyed=true;};manager.close(id);await manager.open(id);const replacement=manager.views.get(id),before=destroyed.length;
+  old.emit("destroyed");assert.equal(manager.views.get(id),replacement);assert.equal(manager.activeRoomId,id);assert.equal(manager.getRoomIdForSender(replacement.webContents.id),id);assert.equal(destroyed.length,before);manager.destroyAll();
 });

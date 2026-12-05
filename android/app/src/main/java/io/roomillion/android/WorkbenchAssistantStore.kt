@@ -8,6 +8,7 @@ import java.util.UUID
 /** Persistent conversations and a tool journal. An unknown write is never replayed on reopen. */
 class WorkbenchAssistantStore(private val root: File, private val actions: AndroidRoomActions,
     private val openRoom: (String) -> Unit) {
+    var scheduleCall: ((String, JSONObject, String) -> Any)? = null
     init { root.mkdirs() }
     private fun file(id: String): File { require(id.matches(Regex("[a-f0-9-]{36}"))) { "助手对话 ID 无效" }; return File(root, "$id.json") }
     @Synchronized fun read(id: String): JSONObject = JSONObject(RoomAgentWorkspace.readAtomic(file(id)))
@@ -40,12 +41,16 @@ class WorkbenchAssistantStore(private val root: File, private val actions: Andro
         // resolved by the action service's durable call key through existingTask.
         return actions.existingTask(session, key)
     }
-    @Synchronized fun recover(id: String, key: String, name: String): JSONObject {
+    fun recover(id: String, key: String, name: String): JSONObject {
         require(key.matches(Regex("[A-Za-z0-9_-]{1,120}"))) { "工具调用 ID 无效" }
         val session = read(id); val journal = session.getJSONObject("journal").optJSONObject(key)
         if (journal?.optBoolean("done") == true) return JSONObject().put("value", journal.opt("result") ?: JSONObject.NULL)
         if (name == "call_room_action") taskForCall(id, key)?.let { return JSONObject().put("value", it) }
-        if (journal != null && name == "transfer_room_file") { journal.put("uncertain", true); write(session) }
+        if (name == "create_schedule") {
+            val all = scheduleCall?.invoke("list_schedules", JSONObject(), "") as? JSONArray
+            (0 until (all?.length() ?: 0)).map { all!!.getJSONObject(it) }.firstOrNull { it.optString("dedupKey") == "$id:$key" }?.let { return JSONObject().put("value", it) }
+        }
+        if (journal != null && name == "transfer_room_file") synchronized(this) { val current = read(id); current.getJSONObject("journal").optJSONObject(key)?.put("uncertain", true); write(current) }
         return JSONObject().put("isError", true).put("value", JSONObject().put("interrupted", true).put("message", "工具曾中断，结果未确认。先查看任务或房间状态，不要重复写入。"))
     }
     fun tool(id: String, key: String, name: String, args: JSONObject): Any {
@@ -60,6 +65,7 @@ class WorkbenchAssistantStore(private val root: File, private val actions: Andro
             journal.put(key, JSONObject().put("name", name).put("done", false)); write(session)
         }
         val result: Any = when (name) {
+            "list_schedules", "create_schedule", "update_schedule", "remove_schedule", "run_schedule_now", "cancel_schedule" -> requireNotNull(scheduleCall) { "定时任务服务尚未初始化" }(name, args, "$id:$key")
             "find_rooms" -> { val all = actions.catalog(args.optString("query")); val offset = args.optInt("offset", 0); val limit = args.optInt("limit", 20); require(offset >= 0 && limit in 1..100); val page = JSONArray(); for (i in offset until minOf(all.length(), offset + limit)) page.put(all.get(i)); JSONObject().put("rooms", page).put("total", all.length()).put("nextOffset", if (offset + limit < all.length()) offset + limit else JSONObject.NULL) }
             "inspect_room_actions" -> actions.definitions(args.getString("roomId"))
             "call_room_action" -> { val task = actions.start(id, args.getString("roomId"), args.getString("actionId"), args.getJSONObject("input"), key); actions.waitTask(id, task.getString("id"), 1000) }

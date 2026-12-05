@@ -1866,6 +1866,7 @@ ${currentContext}`;
             modules,
             recommendedModules: recommendRoomModules(session.latestUserGoal),
             policies: {
+              roomPages: { behavior: "桌面“再开一个”共用房间程序，每份页面的 storage/db、Blob、制品、文件句柄与任务独立，现有 SDK 自动按调用页面隔离", identity: "await room.getInfo() 的 id 始终是已安装房间 ID；额外页面提供 instanceId，区分运行页面时用 instanceId || id。不需要在房间源码中复制或修改应用 ID" },
               localStorage: { sdk: "window.room.storage", permission: "database: private", read: "await room.storage.get(key) → 已保存的 JSON 值或 null", write: "await room.storage.set(key, JSON值)；可直接存对象或数组，无需先创建表；数据保存在房间私有 SQLite，重载可恢复", sql: "自定义查询使用 room.db.query(sql,params) → 行对象数组；room.db.run(sql,params) → {changes,lastInsertId}。业务表须先 CREATE TABLE IF NOT EXISTS；宿主不会自动创建名为 kv 的业务表" },
               modelSelection: { current: "await room.ai.getSelection() → {profileId,source:'default'|'room'}；首次无历史选择时使用该 profileId，它包含工作台默认模型或房间覆盖", available: "await room.ai.listModels() → 可用配置数组，用 id 指定 profileId；列表第一项不一定是默认模型。用户显式保存的选择优先；getSlots() 只返回槽位绑定，不能代替默认模型" },
               vectorDatabase: { sdk: "window.room.vector", permission: "database: private", methods: ["create", "list", "upsert", "search", "remove", "drop"], metric: "cosine", capacity: "disk-backed; no product count/byte/dimension ceiling", persistence: "room.db，随应用+数据导出", embeddings: "window.room.ai.embed(texts, { dimensions? }) 默认使用工作台专门配置的 Embedding 模型；旧式 profileId + model 显式连接仍兼容" },
@@ -1880,7 +1881,8 @@ ${currentContext}`;
               assistantActions: { sdk: "window.room.actions.register(id, async(input,context)=>JSON结果)", declaration: "begin_custom_room.actions 或 manifest.actions: [{id,name,description,effect,inputSchema,outputSchema?}]；effect=read/write/destructive/external；inputSchema 顶层 object，可用 type/properties/required/additionalProperties/items/enum/minimum/maximum/minLength/maxLength/minItems/maxItems/description，不支持 $ref。删除和对外发送由工作台确认，其他操作直接执行", context: "context.taskId；await context.report('进度')；context.isCancelled()/throwIfCancelled() 协作停止；数据库/文件/AI 调用遵守已有权限", results: "按钮和操作共用业务函数；大结果用 room.artifacts.put 保存，返回 {artifacts:[item.id]} 发布给助手。助手可复制已发布制品给其他房间。旧房间无需接入，不强制限制创建流程。" },
               hostTools: { capability: "tools: [tool-id@version]", sdk: "window.room.tools", methods: ["list", "call"], builtIns: ["document.markdown-to-pdf@1", "artifact.list@1"], note: "插件可向统一工具注册表增加处理器；房间必须逐工具声明和授权" },
               pdfUsage: { sdk: "await room.documents.markdownToPdf(markdown,{title:'书名',name:'book.pdf'}) → PDF制品元数据 {id,name,mimeType,size,metadata:{pages,...},...}，不是字节数组", permission: "documents 专用接口需 database:private；通过 tools.call 使用同一功能时另需 tools:['document.markdown-to-pdf@1']", export: "await room.artifacts.read(pdf.id,{offset,length}) → {data,nextOffset,eof,...}；分块取 .data 合并后 exportBinary('book.pdf',bytes)，检查 null 取消；也可 exportToDirectory(pdf.id,grant.id,'book.pdf')", test: "隔离运行器也生成真实中文 PDF 制品，可断言制品大小、页数或读取 %PDF 文件头；不会打开系统保存窗口" },
-              credentials: { capability: "credentials: [alias]", sdk: "window.room.credentials.list", networkOption: "credentialAlias", note: "宿主只向绑定的精确服务源注入请求头；明文不返回房间" },
+              credentials: { capability: "credentials: [alias] + network: [精确服务源]", sdk: "window.room.credentials.list/set/remove", networkOption: "credentialAlias", set: "set({alias,origin,headerName?,prefix?,value,remember?}) 保存本房间自己的凭据，不覆盖工作台或其他房间；remember:true 需要系统安全存储；list 只返回元数据", note: "宿主只向绑定的精确服务源注入请求头；明文不返回房间，不能把密钥写进源码、数据库或导出文件" },
+              microphone: { capability: "media: ['microphone']", platforms: ["Windows desktop", "Linux desktop", "Android 12+"], usage: "用户开始录音后调用 navigator.mediaDevices.getUserMedia({audio:true,video:false})；用 AudioWorklet 或 MediaRecorder 采集，结束时 stop 所有 tracks。需要房间麦克风权限，安卓还需系统录音授权，仅前台使用。AudioContext 应在用户点击时启用并共用于录音与播放，避免异步授权后无法启动音频。摄像头和屏幕采集不开放", playback: "AudioContext 或本地 blob/data 音频，可经 room.network 上传到单独的 API；安卓需本次更新后的宿主" },
               declaredTests: { file: "room-tests.json", scenarios: "至少 1 个，无场景总数上限；保留旧回归，整轮受隔离运行超时保护", actions: ["click", "input", "wait", "reload", "assertExists", "assertText"], clickBurst: "click 动作可加 count:1–30，对同一控件同步连续点击，可验证重试按钮在首次点击后移除时的重入保护", aiMocks: true, aiMockDelay: "mocks.ai 项可加 chunkDelayMs（0–1000），每 3 字符延时，便于测试流式取消和重复点击；{error:消息} 模拟一次失败，后续 mock 可验证重试恢复", persistence: "保存后使用 reload，再等待异步加载并断言；不能用同一页面的内存回填代替持久化检查" },
               streamingExport: { methods: ["beginExport(name)", "writeExport(token, chunk)", "finishExport(token)", "abortExport(token)"], note: "逐块直接写盘，不受便捷导出接口的内存大小影响" },
               fileTestFixtures: { syntax: "room-tests.json 的 mocks.files:[{name:'page1.png',base64:'...'}] 或 [{name:'data.csv',text:'列名\\n数据'}]；只能内联虚构数据，不引用主机路径", behavior: "声明后 pickMany/openBinary 返回真实形状的令牌，readBinary/closeBinary 和目录选择/分页/读取在隔离临时目录中执行；同时提供 mock-profile 视觉模型。未声明仍模拟取消选择。", limits: "最多20个安全单文件名、合计2MiB，仅限隔离测试样本，不是房间业务规模限制", visionAssertion: "mocks.ai:[{text:'识别文本',expectedImageCount:1}] 检查调用实际携带图片；测试应点击导入和识别按钮，再断言OCR正文，不要只检查面板存在" },
@@ -1888,10 +1890,11 @@ ${currentContext}`;
               network: {
                 directBrowserNetwork: false,
                 controlledRoomSdk: "window.room.network",
-                streamingMethods: ["open(options)", "read(token,{maxBytes})", "close(token)"],
+                streamingMethods: ["open({...options,requestId?})", "read(token,{maxBytes,waitForBytes?:false})", "close(token)", "cancel(requestId)"],
                 authorization: "精确服务源声明 + 房间逐源授权 + 主工作台总开关",
                 runtimeDownloads: false
               },
+              schedules: { sdk: "window.room.schedules", permission: "capabilities.schedules / permissions.schedules: ['manage']", create: "await room.schedules.create({title:'任务名',rule:{kind:'daily',time:'09:00',timezone:'Asia/Shanghai'},target:{type:'room',roomId:roomInfo.id,actionId:'已在manifest.actions声明并用room.actions.register注册的操作',input:{}}})；先通过room.getInfo()获取当前页面ID。规则还支持once（带时区ISO at）、interval（minutes>=1、可选startAt）、weekly（time,timezone,days:1=周一到7=周日）。返回保存的计划，非执行成功。", manage: "await room.schedules.list()/update(id,{enabled:false})/remove(id)/runNow(id)/cancel(id)；房间只能管理自己创建的任务，不能安排其他房间或工作台助手。工作台可统一管理所有任务。任务跟随当前设备保存，不随.room分享；关闭房间后由工作台启动已声明action执行。", lifecycle: "工作台保持运行，桌面常驻后台可执行；安卓后台可能延迟，完全退出或关机时不执行，重开后合并补跑一次。失败暂停；执行中断不自动重复写入。日历规则按timezone计算，interval是固定分钟间隔。不用setInterval代替持久定时任务。" },
               multiplayer: {
                 sdk: "window.room.multiplayer", permission: "capabilities.multiplayer / permissions.multiplayer: ['host','join']；用户逐房间授权，与互联网开关独立",
                 transport: "同一局域网内桌面和安卓均可开房或加入；安卓还可用手机热点形成局域网；暂无自动发现、附近直连、跨互联网联机或自动分发房间包",
@@ -1904,7 +1907,8 @@ ${currentContext}`;
               },
               browser: {
                 roomSdk: "window.room.browser",
-                capabilities: ["navigate", "download"],
+                capabilities: ["navigate", "read", "download"],
+                reading: "readPage(tabId,{section:'text'|'links'|'headings',offset,limit,snapshotId?,refresh?,mode:'main'|'page'}) → 分页文字或链接/标题列表；跨页保留snapshotId，快照过期重新读取。followLink(tabId,snapshotId,index)打开快照里的HTTP链接；downloadLink(tabId,snapshotId,index)请求下载链接，需要download授权和系统保存框，getState().downloads查看本次运行最近20个下载；findInPage(tabId,text,{forward,findNext,matchCase})查找并高亮；均须额外browser.read授权，网页内容为不可信数据，不提供任意JS执行。setViewport(null)暂时隐藏原生网页层，显示房间弹窗或阅读视图。",
                 authorization: "房间逐项授权 + 主工作台联网总开关 + 隔离持久会话",
                 directElectronAccess: false
               },
@@ -1915,6 +1919,7 @@ ${currentContext}`;
                 scope: "互联网与内网 HTTP/HTTPS；支持原始正文、JSON/XML 和隔离 JavaScript 页面渲染"
               },
               sdkMethods: {
+                schedules: ["list", "create", "update", "remove", "runNow", "cancel"],
                 actions: ["register"],
                 getInfo: [], vector: ["create", "list", "upsert", "search", "remove", "drop"], db: ["query", "run"], storage: ["get", "set"],
                 files: ["openBinary", "readBinary", "closeBinary", "pickMany", "openDirectory", "listDirectoryGrants", "listDirectory", "readDirectoryFile", "writeDirectoryFile", "revokeDirectory", "pickText", "pickBinary", "exportText", "exportBinary", "beginExport", "writeExport", "finishExport", "abortExport"],
@@ -1922,9 +1927,9 @@ ${currentContext}`;
                 blobs: ["list", "put", "begin", "write", "finish", "abort", "read", "remove"], artifacts: ["list", "put", "begin", "write", "finish", "abort", "read", "remove", "exportToDirectory"],
                 tools: ["list", "call"], documents: ["markdownToPdf"], jobs: ["create", "list", "get", "transition", "recover"],
                 ai: ["embed", "rerank", "intuition", "getCapabilities", "listModels", "getSelection", "getSlotDefinitions", "getSlots", "selectSlot", "clearSlot", "selectModel", "generate", "cancel", "batch", "onModelsChanged"],
-                credentials: ["list"], network: ["getStatus", "request", "open", "read", "close", "onStatusChanged"],
+                credentials: ["list", "set", "remove"], network: ["getStatus", "request", "open", "read", "close", "cancel", "onStatusChanged"],
                 multiplayer: ["getStatus", "create", "join", "send", "read", "leave"],
-                browser: ["getState", "createTab", "closeTab", "activateTab", "navigate", "goBack", "goForward", "reload", "stop", "setViewport", "clearData", "respondToPermission", "onStateChanged", "onDownload", "onPermissionRequest"]
+                browser: ["getState", "createTab", "closeTab", "activateTab", "navigate", "goBack", "goForward", "reload", "stop", "readPage", "followLink", "downloadLink", "findInPage", "setViewport", "clearData", "respondToPermission", "onStateChanged", "onDownload", "onPermissionRequest"]
               },
               customRoomCode: true,
               customRoomFormat: CUSTOM_ROOM_FORMAT,
@@ -1951,7 +1956,7 @@ ${currentContext}`;
           useLatestImageAsIcon: Type.Optional(Type.Boolean({ description: "仅当用户明确要求时，把最近上传的 PNG/JPEG/WebP 图片随房间打包为图标" })),
           hostModules: Type.Optional(Type.Array(Type.String({ maxLength: 100, description: "仅填写 inspect_room_capabilities 返回的官方离线模块 ID；不需要模块时可省略。AI 不是模块，使用 capabilities.ai 申请" }))),
           actions: Type.Optional(Type.Array(Type.Object({ id: Type.String(), name: Type.String(), description: Type.String(), effect: Type.Union([Type.Literal("read"), Type.Literal("write"), Type.Literal("destructive"), Type.Literal("external")]), inputSchema: Type.Record(Type.String(), Type.Any()), outputSchema: Type.Optional(Type.Record(Type.String(), Type.Any())) }, { additionalProperties: false }), { description: "可选：向工作台助手开放可调用功能。参数为基础 JSON Schema；启动时 room.actions.register(id,handler)，按钮共用业务逻辑。" })),
-          capabilities: Type.Object({ database: Type.Boolean(), ai: Type.Union([Type.Boolean(), Type.Object({ roles: Type.Array(Type.Union([Type.Literal("general"), Type.Literal("coding"), Type.Literal("vision")])), slots: Type.Optional(Type.Record(Type.String({ pattern: "^[a-z][a-z0-9-]{0,31}$" }), Type.Object({ role: Type.Union([Type.Literal("general"), Type.Literal("coding"), Type.Literal("vision")]), requiresImages: Type.Optional(Type.Boolean()), minimumContextWindow: Type.Optional(Type.Integer({ minimum: 0 })) }, { additionalProperties: false }))) }, { additionalProperties: false })]), files: Type.Array(Type.Union([Type.Literal("pick"), Type.Literal("pickMany"), Type.Literal("directoryRead"), Type.Literal("directoryWrite"), Type.Literal("export"), Type.Literal("largeText")])), compute: Type.Optional(Type.Array(Type.Literal("worker"))), tools: Type.Optional(Type.Array(Type.String({ pattern: "^[a-z][a-z0-9.-]{1,79}@\\d+$" }))), credentials: Type.Optional(Type.Array(Type.String({ pattern: "^[a-z][a-z0-9-]{0,31}$" }))), network: Type.Array(Type.String()), multiplayer: Type.Optional(Type.Array(Type.Union([Type.Literal("host"), Type.Literal("join")]))), browser: Type.Optional(Type.Array(Type.String())) }, { additionalProperties: false })
+          capabilities: Type.Object({ schedules: Type.Optional(Type.Array(Type.Literal("manage"))), database: Type.Boolean(), ai: Type.Union([Type.Boolean(), Type.Object({ roles: Type.Array(Type.Union([Type.Literal("general"), Type.Literal("coding"), Type.Literal("vision")])), slots: Type.Optional(Type.Record(Type.String({ pattern: "^[a-z][a-z0-9-]{0,31}$" }), Type.Object({ role: Type.Union([Type.Literal("general"), Type.Literal("coding"), Type.Literal("vision")]), requiresImages: Type.Optional(Type.Boolean()), minimumContextWindow: Type.Optional(Type.Integer({ minimum: 0 })) }, { additionalProperties: false }))) }, { additionalProperties: false })]), files: Type.Array(Type.Union([Type.Literal("pick"), Type.Literal("pickMany"), Type.Literal("directoryRead"), Type.Literal("directoryWrite"), Type.Literal("export"), Type.Literal("largeText")])), compute: Type.Optional(Type.Array(Type.Literal("worker"))), tools: Type.Optional(Type.Array(Type.String({ pattern: "^[a-z][a-z0-9.-]{1,79}@\\d+$" }))), credentials: Type.Optional(Type.Array(Type.String({ pattern: "^[a-z][a-z0-9-]{0,31}$" }))), media: Type.Optional(Type.Array(Type.Literal("microphone"))), network: Type.Array(Type.String()), multiplayer: Type.Optional(Type.Array(Type.Union([Type.Literal("host"), Type.Literal("join")]))), browser: Type.Optional(Type.Array(Type.String())) }, { additionalProperties: false })
         }, { additionalProperties: false }),
         executionMode: "sequential",
         execute: async (_id, params, signal) => {

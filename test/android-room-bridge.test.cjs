@@ -6,6 +6,49 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+test("Android location bridge returns approximate positions and propagates permission failures", async () => {
+  const page = { addEventListener() {} }, calls = []; page.top = page;
+  page.RoomillionNative = { postMessage(serialized) {
+    const { id, method, args } = JSON.parse(serialized); calls.push({ method, args });
+    page.RoomillionNative.onmessage({ data: JSON.stringify({ id, ok: calls.length === 1, result: { latitude: 31.23, longitude: 121.48, approximate: true }, error: "未获准定位" }) });
+  } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../android/app/src/main/assets/room-bridge.js"), "utf8"), { window: page });
+  assert.equal((await page.room.location.getCurrentPosition({ timeoutMs: 5000 })).approximate, true);
+  await assert.rejects(page.room.location.getCurrentPosition(), /未获准定位/);
+  assert.deepEqual(calls, [{ method: "location.getCurrentPosition", args: [{ timeoutMs: 5000 }] }, { method: "location.getCurrentPosition", args: [{}] }]);
+});
+
+test("Android room AI cancellation forwards only a room-owned request ID", async () => {
+  const page = { addEventListener() {} }, calls = []; page.top = page;
+  page.RoomillionNative = { postMessage(serialized) { const { id, method, args } = JSON.parse(serialized); calls.push({ method, args }); page.RoomillionNative.onmessage({ data: JSON.stringify({ id, ok: true, result: { cancelled: true } }) }); } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../android/app/src/main/assets/room-bridge.js"), "utf8"), { window: page });
+  assert.equal((await page.room.ai.cancel("debate-request-1")).cancelled, true);
+  assert.deepEqual(calls, [{ method: "ai.cancel", args: ["debate-request-1"] }]);
+});
+
+test("Android controlled networking stages large JSON uploads, decodes streamed bytes and forwards cancellation", async () => {
+  const calls = [], staged = [], page = { addEventListener() {} }; page.top = page;
+  page.RoomillionNative = { postMessage(serialized) {
+    assert.ok(serialized.length < 1_000_000);
+    const { id, method, args } = JSON.parse(serialized); calls.push({ method, args });
+    let result = true;
+    if (method === "network.beginBody") result = { token: "body-token" };
+    if (method === "network.writeBody") staged.push(Buffer.from(args[1], "base64"));
+    if (method === "network.open") result = { token: "response-token", ok: true, status: 200 };
+    if (method === "network.read") result = { base64: Buffer.from("中文流").toString("base64"), done: true, bytes: 9 };
+    page.RoomillionNative.onmessage({ data: JSON.stringify({ id, ok: true, result }) });
+  } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../android/app/src/main/assets/room-bridge.js"), "utf8"), { window: page, TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, crypto: { randomUUID: () => "test-request" }, btoa: value => Buffer.from(value,"binary").toString("base64"), atob: value => Buffer.from(value,"base64").toString("binary") });
+  const response = await page.room.network.open({ url: "https://service.example.test", method: "POST", body: { audio: "x".repeat(1_200_000) }, credentialAlias: "own-key" });
+  const input = calls.find(c => c.method === "network.open").args[0];
+  assert.equal(input.body, undefined); assert.equal(input.bodyToken, "body-token"); assert.equal(input.credentialAlias, "own-key");
+  assert.equal(JSON.parse(Buffer.concat(staged).toString()).audio.length, 1_200_000);
+  assert.equal(Buffer.from((await page.room.network.read(response.token)).data).toString(), "中文流");
+  await page.room.network.cancel("test-request");
+  assert.ok(calls.some(c => c.method === "network.abortBody" && c.args[0] === "body-token"));
+  assert.ok(calls.some(c => c.method === "network.cancel" && c.args[0] === "test-request"));
+});
+
 test("Android action bridge rolls back invalid registrations and preserves task cancellation and result signatures", async () => {
   const calls = [], page = { addEventListener() {} }; page.top = page;
   page.RoomillionNative = { postMessage(serialized) {

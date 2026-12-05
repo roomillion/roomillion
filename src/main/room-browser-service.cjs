@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const { dialog, session, WebContentsView } = require("electron");
+const { BrowserPageReader } = require("./browser-page-reader.cjs");
 
 const MAX_BROWSER_TABS = Number.MAX_SAFE_INTEGER;
 const MAX_BROWSER_INPUT_LENGTH = 64 * 1024;
@@ -116,6 +117,7 @@ class RoomBrowserService {
     this.rooms = new Map();
     this.guestOwners = new Map();
     this.pendingPermissionRequests = new Map();
+    this.pageReader = new BrowserPageReader();
   }
 
   roomRecord(roomId) {
@@ -129,8 +131,8 @@ class RoomBrowserService {
         browserSession: null,
         sessionConfigured: false,
         downloadListener: null,
-        downloads: new Set(),
-        siteGrants: new Set()
+        downloads: new Set(), recentDownloads: new Map(),
+        siteGrants: new Set(), hidden: false
       };
       this.rooms.set(roomId, record);
     }
@@ -160,7 +162,8 @@ class RoomBrowserService {
       canGoBack: isUsable(webContents) && navigationFlag(webContents, "canGoBack"),
       canGoForward: isUsable(webContents) && navigationFlag(webContents, "canGoForward"),
       crashed: Boolean(tab.crashed),
-      error: tab.error ? cleanText(tab.error, 300) : null
+      error: tab.error ? cleanText(tab.error, 300) : null,
+      documentVersion: tab.documentVersion, visitId: tab.visitId || null, visitedAt: tab.visitedAt || null
     });
   }
 
@@ -175,8 +178,10 @@ class RoomBrowserService {
       networkAllowed: this.networkAllowed(),
       permissions: Object.freeze({
         navigate: this.roomStore.hasPermission(roomId, "browser", "navigate"),
+        read: this.roomStore.hasPermission(roomId, "browser", "read"),
         download: this.roomStore.hasPermission(roomId, "browser", "download")
       }),
+      downloads: Object.freeze([...record.recentDownloads.values()].reverse()),
       maximumTabs: MAX_BROWSER_TABS
     });
   }
@@ -192,8 +197,12 @@ class RoomBrowserService {
   }
 
   emitDownload(roomId, payload) {
-    const owner = this.ownerWebContents(roomId);
-    if (owner) owner.send("room:browserDownload", Object.freeze({ ...payload, roomId }));
+    const record=this.rooms.get(roomId);if(!record)return;
+    const prior=record.recentDownloads.get(payload.id)||{};
+    const safe={...prior,id:payload.id||crypto.randomBytes(8).toString("hex"),status:payload.status,filename:cleanText(payload.filename||prior.filename,180).replace(/^.*[\\/]/,""),updatedAt:new Date().toISOString()};
+    for(const key of ["receivedBytes","totalBytes","paused","message"])if(payload[key]!==undefined)safe[key]=key==="message"?cleanText(payload[key],240):payload[key];
+    record.recentDownloads.delete(safe.id);record.recentDownloads.set(safe.id,safe);while(record.recentDownloads.size>20)record.recentDownloads.delete(record.recentDownloads.keys().next().value);
+    const owner=this.ownerWebContents(roomId);if(owner)owner.send("room:browserDownload",Object.freeze({...safe,roomId}));this.emitState(roomId);
   }
 
   activeTab(record) {
@@ -211,6 +220,7 @@ class RoomBrowserService {
       loading: false,
       crashed: false,
       error: null,
+      documentVersion: 0, navigationSequence: 0, visitId: null, visitedAt: null, completedVersion: -1,
       view: null,
       parent: null
     });
@@ -262,19 +272,20 @@ class RoomBrowserService {
       }));
     });
     record.downloadListener = (event, item, webContents) => {
+      const downloadId=crypto.randomBytes(8).toString("hex");
       const owner = this.guestOwners.get(webContents?.id);
       if (!owner || owner.roomId !== record.roomId) return;
       if (!this.roomStore.hasPermission(record.roomId, "browser", "download") || !this.networkAllowed()) {
         event.preventDefault();
-        this.emitDownload(record.roomId, { status: "blocked", filename: cleanText(item.getFilename?.(), 180), message: "下载未获授权或工作台联网已关闭" });
+        this.emitDownload(record.roomId, { id:downloadId, status: "blocked", filename: cleanText(item.getFilename?.(), 180), message: "下载未获授权或工作台联网已关闭" });
         return;
       }
       record.downloads.add(item);
       item.once?.("done", () => record.downloads.delete(item));
       item.pause?.();
-      this.chooseDownloadPath(record.roomId, item).catch((error) => {
+      this.chooseDownloadPath(record.roomId, item, downloadId).catch((error) => {
         item.cancel?.();
-        this.emitDownload(record.roomId, { status: "failed", filename: cleanText(item.getFilename?.(), 180), message: cleanText(error.message, 240) });
+        this.emitDownload(record.roomId, { id:downloadId, status: "failed", filename: cleanText(item.getFilename?.(), 180), message: cleanText(error.message, 240) });
       });
     };
     browserSession.on?.("will-download", record.downloadListener);
@@ -289,7 +300,8 @@ class RoomBrowserService {
     }
   }
 
-  async chooseDownloadPath(roomId, item) {
+  async chooseDownloadPath(roomId, item, downloadId) {
+    const record = this.rooms.get(roomId);
     const filename = cleanText(item.getFilename?.(), 180) || "download";
     const parent = this.roomViews.detachedWindows.get(roomId)?.window || this.mainWindow;
     const result = await this.dialog.showSaveDialog(parent, {
@@ -299,14 +311,23 @@ class RoomBrowserService {
     });
     if (result.canceled || !result.filePath) {
       item.cancel?.();
-      this.emitDownload(roomId, { status: "canceled", filename });
+      this.emitDownload(roomId, { id:downloadId, status: "canceled", filename });
+      return;
+    }
+    // Consent to a path is not consent to restore access revoked while the
+    // system dialog was open. A closed room must not be recreated by callbacks.
+    if (this.rooms.get(roomId) !== record || !record?.downloads.has(item) ||
+        !this.roomStore.hasPermission(roomId, "browser", "navigate") ||
+        !this.roomStore.hasPermission(roomId, "browser", "download") || !this.networkAllowed()) {
+      item.cancel?.();
+      this.emitDownload(roomId, { id: downloadId, status: "blocked", filename, message: "下载权限或联网状态已改变，请重新下载" });
       return;
     }
     item.setSavePath?.(result.filePath);
-    this.emitDownload(roomId, { status: "started", filename });
+    this.emitDownload(roomId, { id:downloadId, status: "started", filename });
     item.on?.("updated", (_event, state) => {
       this.emitDownload(roomId, {
-        status: state === "interrupted" ? "interrupted" : "progressing",
+        id:downloadId, status: state === "interrupted" ? "interrupted" : "progressing",
         filename,
         receivedBytes: Number(item.getReceivedBytes?.() || 0),
         totalBytes: Number(item.getTotalBytes?.() || 0),
@@ -315,9 +336,8 @@ class RoomBrowserService {
     });
     item.once?.("done", (_event, state) => {
       this.emitDownload(roomId, {
-        status: state === "completed" ? "completed" : state,
-        filename,
-        savePath: state === "completed" ? result.filePath : null
+        id:downloadId, status: state === "cancelled" ? "canceled" : state,
+        filename
       });
     });
     item.resume?.();
@@ -352,19 +372,24 @@ class RoomBrowserService {
     webContents.on?.("will-navigate", preventUnsupportedNavigation);
     webContents.on?.("will-redirect", preventUnsupportedNavigation);
     webContents.on?.("did-start-loading", () => {
+      this.pageReader.invalidate(record.roomId,tab.id);
       tab.loading = true;
       tab.error = null;
       this.refreshTabFromWebContents(record, tab);
     });
     webContents.on?.("did-stop-loading", () => {
       tab.loading = false;
+      if(!tab.error&&tab.completedVersion!==tab.documentVersion&&this.safeOrigin(webContents.getURL?.())){tab.completedVersion=tab.documentVersion;tab.visitId=crypto.randomBytes(16).toString("hex");tab.visitedAt=new Date().toISOString();}
+      this.syncRoom(record.roomId);
       this.refreshTabFromWebContents(record, tab);
     });
     webContents.on?.("did-navigate", (_event, url) => {
+      tab.documentVersion++;this.pageReader.invalidate(record.roomId,tab.id);
       tab.url = this.safeOrigin(url) ? url : tab.url;
       this.refreshTabFromWebContents(record, tab);
     });
     webContents.on?.("did-navigate-in-page", (_event, url) => {
+      tab.documentVersion++;tab.completedVersion=tab.documentVersion;this.pageReader.invalidate(record.roomId,tab.id);tab.visitId=crypto.randomBytes(16).toString("hex");tab.visitedAt=new Date().toISOString();
       tab.url = this.safeOrigin(url) ? url : tab.url;
       this.refreshTabFromWebContents(record, tab);
     });
@@ -378,12 +403,13 @@ class RoomBrowserService {
       tab.loading = false;
       tab.error = `${cleanText(errorDescription, 180)} (${Number(errorCode)})`;
       if (this.safeOrigin(validatedUrl)) tab.url = validatedUrl;
+      this.pageReader.invalidate(record.roomId,tab.id);this.syncRoom(record.roomId);
       this.refreshTabFromWebContents(record, tab);
     });
     webContents.on?.("render-process-gone", () => {
       tab.loading = false;
       tab.crashed = true;
-      tab.error = "网页渲染进程意外退出，可点击刷新重试";
+      tab.error = "网页渲染进程意外退出，可点击刷新重试";this.pageReader.invalidate(record.roomId,tab.id);this.syncRoom(record.roomId);
       this.refreshTabFromWebContents(record, tab);
     });
     webContents.on?.("destroyed", () => {
@@ -412,7 +438,8 @@ class RoomBrowserService {
     const record = this.roomRecord(roomId);
     const tab = record.tabs.get(assertTabId(tabId));
     if (!tab) throw new Error("浏览器标签不存在");
-    const url = normalizeBrowserInput(input);
+    const url = normalizeBrowserInput(input), sequence=++tab.navigationSequence;
+    this.pageReader.invalidate(roomId,tabId);
     if (!isUsable(tab.view?.webContents)) this.createGuestView(record, tab);
     tab.url = url;
     tab.title = "正在加载…";
@@ -425,9 +452,7 @@ class RoomBrowserService {
     try {
       await tab.view.webContents.loadURL(url);
     } catch (error) {
-      tab.loading = false;
-      tab.error = cleanText(error.message, 300);
-      this.emitState(roomId);
+      if(record.tabs.get(tabId)===tab&&sequence===tab.navigationSequence){tab.loading = false;tab.error = cleanText(error.message, 300);this.syncRoom(roomId);this.emitState(roomId);}
     }
     return this.getState(roomId);
   }
@@ -437,7 +462,7 @@ class RoomBrowserService {
     const record = this.roomRecord(roomId);
     const tab = record.tabs.get(assertTabId(tabId));
     if (!tab) return this.getState(roomId);
-    this.destroyTab(record, tab);
+    this.pageReader.invalidate(roomId,tabId);this.destroyTab(record, tab);
     record.tabs.delete(tab.id);
     if (record.activeTabId === tab.id) record.activeTabId = [...record.tabs.keys()].at(-1) || null;
     this.syncRoom(roomId);
@@ -457,6 +482,7 @@ class RoomBrowserService {
 
   async navigationAction(roomId, tabId, action) {
     this.requireRoom(roomId);
+    if(action!=="stop"&&!this.networkAllowed())throw new Error("主工作台尚未允许房间联网");
     const record = this.roomRecord(roomId);
     const tab = record.tabs.get(assertTabId(tabId));
     const webContents = tab?.view?.webContents;
@@ -472,14 +498,29 @@ class RoomBrowserService {
       tab.crashed = false;
       tab.error = null;
       webContents.reload();
-    } else if (action === "stop") webContents.stop();
+    } else if (action === "stop") { tab.navigationSequence++;webContents.stop();tab.loading=false;tab.error=null;this.refreshTabFromWebContents(record,tab); }
     return this.getState(roomId);
+  }
+
+  readableTab(roomId,tabId) {
+    this.requireRoom(roomId);this.requireRoom(roomId,"read");if(!this.networkAllowed())throw Error("工作台联网已关闭，不能读取网页");
+    const tab=this.roomRecord(roomId).tabs.get(assertTabId(tabId));if(!tab||!isUsable(tab.view?.webContents))throw Error("页面尚未打开或已关闭");if(tab.loading)throw Error("页面正在加载，请加载完成后读取");if(tab.error||tab.crashed)throw Error(`页面尚未就绪：${tab.error||"渲染进程已退出"}`);return tab;
+  }
+  readPage(roomId,tabId,input={}) { const tab=this.readableTab(roomId,tabId);return this.pageReader.read(roomId,tab,input,()=>{if(this.readableTab(roomId,tabId)!==tab)throw Error("网页已变化，请重新读取");}); }
+  followLink(roomId,tabId,snapshotId,index) { const tab=this.readableTab(roomId,tabId),url=this.pageReader.link(roomId,tab,snapshotId,index);return this.navigate(roomId,tabId,url); }
+  downloadLink(roomId,tabId,snapshotId,index) {const tab=this.readableTab(roomId,tabId);this.requireRoom(roomId,"download");const url=this.pageReader.link(roomId,tab,snapshotId,index);tab.view.webContents.downloadURL(url);return {requested:true,requestedAt:new Date().toISOString(),notice:"已请求下载，请在系统保存窗口选择位置；查询浏览器下载记录确认完成。"};}
+  findInPage(roomId,tabId,text,input={}) {
+    const tab=this.readableTab(roomId,tabId),contents=tab.view.webContents;
+    if(typeof text!=="string"||text.length>500||!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).some(key=>!["forward","findNext","matchCase"].includes(key)||typeof input[key]!=="boolean"))throw Error("页面查找参数无效");
+    tab.pendingFind?.(new Error("已开始新的页面查找"));
+    if(!text){contents.stopFindInPage("clearSelection");return Promise.resolve({matches:0,activeMatchOrdinal:0,cleared:true});}
+    return new Promise((resolve,reject)=>{let requestId,timer;const end=(error,result)=>{clearTimeout(timer);contents.removeListener("found-in-page",listener);if(tab.pendingFind===end)tab.pendingFind=null;error?reject(error):resolve(result);};const listener=(_event,result)=>{if(result.requestId===requestId&&result.finalUpdate){try{this.readableTab(roomId,tabId);end(null,{requestId,matches:result.matches,activeMatchOrdinal:result.activeMatchOrdinal});}catch(error){end(error);}}};tab.pendingFind=end;contents.on("found-in-page",listener);try{requestId=contents.findInPage(text,input);timer=setTimeout(()=>end(new Error("页面查找超时，请重试")),5000);timer.unref?.();}catch(error){end(error);}});
   }
 
   setViewport(roomId, input) {
     this.requireRoom(roomId);
     const record = this.roomRecord(roomId);
-    record.viewport = normalizeViewport(input);
+    record.viewport = input === null ? null : normalizeViewport(input);
     this.syncRoom(roomId);
     return this.getState(roomId);
   }
@@ -514,7 +555,7 @@ class RoomBrowserService {
       if (tab !== active) this.detachTabView(tab);
     }
     const parentWindow = this.visibleParent(roomId);
-    if (!active?.view || !record.viewport || !parentWindow?.contentView) {
+    if (!active?.view || active.error || active.crashed || record.hidden || !record.viewport || !parentWindow?.contentView) {
       if (active) this.detachTabView(active);
       return;
     }
@@ -536,10 +577,12 @@ class RoomBrowserService {
   hideRoom(roomId) {
     const record = this.rooms.get(roomId);
     if (!record) return;
+    record.hidden=true;
     for (const tab of record.tabs.values()) this.detachTabView(tab);
   }
 
   showRoom(roomId) {
+    const record=this.rooms.get(roomId);if(record)record.hidden=false;
     this.syncRoom(roomId);
   }
 
@@ -558,7 +601,7 @@ class RoomBrowserService {
       await browserSession.clearStorageData({ storages: [...new Set(storages)] });
     }
     if (clearCache) await browserSession.clearCache();
-    record.siteGrants.clear();
+    record.siteGrants.clear();this.pageReader.invalidate(roomId);
     return { cleared: true, hadSession: true };
   }
 
@@ -607,10 +650,12 @@ class RoomBrowserService {
       for (const item of record.downloads) item.cancel?.();
       record.downloads.clear();
     }
+    if(record&&!this.roomStore.hasPermission(roomId,"browser","read")){this.pageReader.invalidate(roomId);for(const tab of record.tabs.values())tab.pendingFind?.(new Error("网页读取权限已撤销"));}
     this.emitState(roomId);
   }
 
   revokeActiveAccess(record, message) {
+    this.pageReader.invalidate(record.roomId);
     for (const [requestId, entry] of this.pendingPermissionRequests) {
       if (entry.roomId === record.roomId) this.resolvePermissionRequest(requestId, false);
     }
@@ -625,6 +670,7 @@ class RoomBrowserService {
   }
 
   destroyTab(_record, tab) {
+    tab.pendingFind?.(new Error("页面已关闭或权限已撤销"));this.pageReader.invalidate(_record.roomId,tab.id);
     this.detachTabView(tab);
     const webContents = tab.view?.webContents;
     if (isUsable(webContents)) {
@@ -649,7 +695,7 @@ class RoomBrowserService {
       record.browserSession.setPermissionRequestHandler?.(null);
       record.browserSession.setPermissionCheckHandler?.(null);
     }
-    this.rooms.delete(roomId);
+    this.pageReader.invalidate(roomId);this.rooms.delete(roomId);
   }
 
   dispose() {

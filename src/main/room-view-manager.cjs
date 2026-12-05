@@ -58,10 +58,26 @@ class RoomViewManager {
     this.persistQueue = Promise.resolve();
     this.isDestroying = false;
     this.browserService = null;
+    const previousGuard = roomStore.beforeProgramChange;
+    roomStore.beforeProgramChange = async roomId => {
+      await previousGuard?.(roomId);
+      const copies = [...this.views.keys()].filter(id => roomStore.getRoom(id)?.sourceRoomId === roomId);
+      if (copies.length) throw new Error(`这个房间还有 ${copies.length} 个多开页面正在运行，请先关闭这些页面再更新程序；已保存内容会保留`);
+    };
   }
 
   setBrowserService(browserService) {
     this.browserService = browserService || null;
+  }
+
+  handlePermissionsChanged(roomId) {
+    const room = this.roomStore.getRoom(roomId);
+    if (room?.requestedPermissions?.media?.includes("microphone") && !this.roomStore.hasPermission(roomId, "media", "microphone")) {
+      // A permission check stops future requests, not existing MediaStream tracks.
+      // Reload the owning renderer to end active capture immediately.
+      const view = this.views.get(roomId);
+      if (webContentsUsable(view)) view.webContents.reload();
+    }
   }
 
   async init() {
@@ -140,14 +156,30 @@ class RoomViewManager {
         event.preventDefault();
       }
     });
-    webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
-    webContents.session.setPermissionCheckHandler(() => false);
+    const mayUseMicrophone = (sender, permission, requestingUrl, details, types) => {
+      if (sender !== webContents || permission !== "media" || details?.isMainFrame !== true) return false;
+      if (!Array.isArray(types) || !types.length || types.some(type => type !== "audio")) return false;
+      try {
+        const url = new URL(requestingUrl);
+        if (url.protocol !== "room:" || url.hostname !== roomId || url.username || url.password || url.port) return false;
+        const room = this.roomStore.getRoom(roomId);
+        return Boolean(room?.requestedPermissions?.media?.includes("microphone") && this.roomStore.hasPermission(roomId, "media", "microphone"));
+      } catch { return false; }
+    };
+    webContents.session.setPermissionRequestHandler((sender, permission, callback, details) => {
+      callback(mayUseMicrophone(sender, permission, details?.requestingUrl, details, details?.mediaTypes));
+    });
+    webContents.session.setPermissionCheckHandler((sender, permission, origin, details) =>
+      mayUseMicrophone(sender, permission, details?.requestingUrl || origin, details, [details?.mediaType]));
     if (!webContents.session.protocol.isProtocolHandled("room")) {
       webContents.session.protocol.handle("room", this.roomProtocolHandler);
     }
     webContents.on("destroyed", () => {
-      this.browserService?.destroyRoom(roomId);
       this.senderRooms.delete(senderId);
+      // Electron can finish closing the previous renderer after the same room
+      // has reopened. Its callback must not remove the replacement or its guests.
+      if (this.views.get(roomId) !== view) return;
+      this.browserService?.destroyRoom(roomId);
       this.views.delete(roomId);
       if (this.activeRoomId === roomId) this.activeRoomId = null;
       const detached = this.detachedWindows.get(roomId);
@@ -310,7 +342,7 @@ class RoomViewManager {
       minWidth: 480,
       minHeight: 320,
       show: false,
-      title: `${room.name} · 智变房间`,
+      title: `${room.pageName || room.name} · 千万间`,
       backgroundColor: "#07120e",
       autoHideMenuBar: true,
       webPreferences: {

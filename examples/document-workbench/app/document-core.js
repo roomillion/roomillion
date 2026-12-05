@@ -8,7 +8,7 @@
   const CONVERTIBLE = Object.freeze(["md", "docx", "pdf"]);
 
   function extensionOf(name) {
-    return String(name || "").split(".").at(-1).toLowerCase();
+    return String(name || "").split(".").pop().toLowerCase();
   }
 
   function kindOf(name) {
@@ -108,10 +108,11 @@
     return new docx.Paragraph({ children: textRuns(tokens || marked.lexer(text || "", { gfm: true }).flatMap((item) => item.tokens || [{ type: "text", text: item.text || "" }])), spacing: { after: 140 }, ...extras });
   }
 
-  async function markdownToDocx(markdown, title) {
+  async function markdownToDocx(markdown, title, context = {}) {
     if (!String(markdown || "").trim()) throw new Error("没有可转换的文字内容");
-    const children = [];
+    const children = []; let tokenCount = 0;
     for (const token of marked.lexer(markdown, { gfm: true })) {
+      context.throwIfCancelled?.(); if (++tokenCount % 40 === 0) await new Promise(resolve=>setTimeout(resolve,0));
       if (token.type === "heading") children.push(paragraph(token.text, token.tokens, { heading: docx.HeadingLevel[`HEADING_${Math.min(token.depth, 6)}`] }));
       else if (token.type === "paragraph" || token.type === "text") children.push(paragraph(token.text, token.tokens));
       else if (token.type === "list") {
@@ -130,7 +131,7 @@
     }
     if (!children.length) throw new Error("没有可转换的文字内容");
     const documentFile = new docx.Document({ title: String(title || "文档"), sections: [{ properties: {}, children }] });
-    return new Uint8Array(await (await docx.Packer.toBlob(documentFile)).arrayBuffer());
+    context.throwIfCancelled?.(); const bytes = new Uint8Array(await (await docx.Packer.toBlob(documentFile)).arrayBuffer()); context.throwIfCancelled?.(); return bytes;
   }
 
   function pdfLineGroups(items) {
@@ -159,36 +160,28 @@
     }).filter((line) => line.text);
   }
 
-  async function pdfToMarkdown(pdf, onProgress = () => {}) {
-    const pages = [];
-    let hasText = false;
-    let missingPages = 0;
-    for (let number = 1; number <= pdf.numPages; number += 1) {
-      const page = await pdf.getPage(number);
-      const lines = pdfLineGroups((await page.getTextContent()).items);
-      if (lines.length) hasText = true;
-      else missingPages += 1;
-      const sizes = lines.map((line) => line.size).sort((a, b) => a - b);
-      const median = sizes[Math.floor(sizes.length / 2)] || 12;
-      const blocks = [];
-      let paragraphLines = [];
-      let previous = null;
-      const flush = () => { if (paragraphLines.length) blocks.push(paragraphLines.join(" ")); paragraphLines = []; };
-      for (const line of lines) {
-        const heading = line.text.length < 110 && line.size >= median * 1.45;
-        if (heading) { flush(); blocks.push(`${line.size >= median * 1.9 ? "#" : "##"} ${line.text}`); }
-        else {
-          if (previous && previous.y - line.y > Math.max(previous.size, line.size) * 1.8) flush();
-          paragraphLines.push(line.text);
-        }
-        previous = line;
-      }
-      flush();
-      pages.push(`<!-- 第 ${number} 页${lines.length ? "" : "：无可提取文字，可能是扫描图像"} -->\n\n${blocks.join("\n\n")}`);
-      onProgress(number, pdf.numPages);
+  async function pdfPageToMarkdown(pdf, number) {
+    const page = await pdf.getPage(number), lines = pdfLineGroups((await page.getTextContent()).items);
+    const sizes = lines.map(line => line.size).sort((a,b)=>a-b), median = sizes[Math.floor(sizes.length/2)] || 12, blocks = [];
+    let paragraphLines = [], previous = null;
+    const flush = () => { if (paragraphLines.length) blocks.push(paragraphLines.join(" ")); paragraphLines = []; };
+    for (const line of lines) {
+      if (line.text.length < 110 && line.size >= median * 1.45) { flush(); blocks.push(`${line.size >= median * 1.9 ? "#" : "##"} ${line.text}`); }
+      else { if (previous && previous.y-line.y > Math.max(previous.size,line.size)*1.8) flush(); paragraphLines.push(line.text); }
+      previous = line;
     }
-    if (!hasText) throw new Error("这份 PDF 没有可提取的文字层。扫描版文件需要先做 OCR，才能转换为 Markdown 或 Word。");
-    return { markdown: pages.join("\n\n").trim() + "\n", missingPages };
+    flush(); return { markdown: blocks.join("\n\n"), hasText: lines.length > 0 };
+  }
+  async function pdfToMarkdown(pdf, onProgress = () => {}, context = {}) {
+    const pages = [], missingPageNumbers = []; let hasText = false;
+    for (let number=1;number<=pdf.numPages;number++) {
+      context.throwIfCancelled?.(); const result = await pdfPageToMarkdown(pdf,number); context.throwIfCancelled?.();
+      if (result.hasText) hasText = true; else missingPageNumbers.push(number);
+      pages.push(`<!-- 第 ${number} 页${result.hasText ? "" : "：无可提取文字，可能是扫描图像"} -->\n\n${result.markdown}`);
+      await onProgress(number,pdf.numPages); await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    if(!hasText) throw Error("这份 PDF 没有可提取的文字层。扫描版文件需要先做 OCR，才能转换为 Markdown 或 Word。");
+    return {markdown:pages.join("\n\n").trim()+"\n",missingPages:missingPageNumbers.length,missingPageNumbers};
   }
 
   function xml(source) {
@@ -202,10 +195,17 @@
 
   async function openPresentation(bytes) {
     const zip = await JSZip.loadAsync(bytes);
-    const slides = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).sort((a, b) => Number(a.match(/slide(\d+)/)[1]) - Number(b.match(/slide(\d+)/)[1]));
+    let slides = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).sort((a, b) => Number(a.match(/slide(\d+)/)[1]) - Number(b.match(/slide(\d+)/)[1]));
     if (!slides.length) throw new Error("PPTX 中没有找到可浏览的幻灯片");
     const presentation = zip.file("ppt/presentation.xml");
-    const sizeNode = presentation ? first(xml(await presentation.async("string")), "sldSz") : null;
+    const document = presentation ? xml(await presentation.async("string")) : null, sizeNode = document ? first(document, "sldSz") : null;
+    const rels = zip.file("ppt/_rels/presentation.xml.rels");
+    if (document && rels) {
+      const targets = new Map();
+      for (const rel of nodes(xml(await rels.async("string")), "Relationship")) { if (rel.getAttribute("TargetMode") === "External") continue; const target = rel.getAttribute("Target"); if (!target) continue; const url = new URL(target, "https://ppt.local/ppt/presentation.xml"); if (url.origin === "https://ppt.local") targets.set(rel.getAttribute("Id"), decodeURIComponent(url.pathname.slice(1))); }
+      const order = nodes(document, "sldId").map(node => targets.get(node.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"))).filter(name => name && zip.file(name));
+      if (order.length) slides = order;
+    }
     const size = { width: Number(sizeNode?.getAttribute("cx")) || 12192000, height: Number(sizeNode?.getAttribute("cy")) || 6858000 };
     return { zip, slides, size };
   }
@@ -223,10 +223,11 @@
     };
   }
 
-  async function loadSlide(presentation, index) {
+  async function loadSlide(presentation, index, options = {}) {
     const slidePath = presentation.slides[index];
     if (!slidePath) throw new Error("幻灯片页码无效");
     const slide = xml(await presentation.zip.file(slidePath).async("string"));
+    if (options.textOnly) return nodes(slide, "p").map(paragraph => ({ type: "text", text: nodes(paragraph, "t").map(node => node.textContent).join("") })).filter(shape => shape.text.trim());
     const relPath = slidePath.replace(/\/([^/]+)$/, "/_rels/$1.rels");
     const relFile = presentation.zip.file(relPath);
     const relations = new Map();
@@ -242,10 +243,10 @@
     const tree = first(slide, "spTree");
     for (const element of tree?.children || []) {
       const tag = element.localName;
-      if (tag === "sp" || tag === "graphicFrame") {
+      if (tag === "sp" || tag === "graphicFrame" || tag === "grpSp") {
         const paragraphs = nodes(element, "p").map((paragraphNode) => nodes(paragraphNode, "t").map((textNode) => textNode.textContent).join("")).filter(Boolean);
         const text = paragraphs.join("\n").trim();
-        if (text) items.push({ type: "text", text, position: slidePosition(element, presentation.size, items.length) });
+        if (text) items.push({ type: "text", text, position: tag === "grpSp" ? { left: 8, top: 8, width: 84, height: 84 } : slidePosition(element, presentation.size, items.length), ...(tag === "grpSp" ? { warning: "组合图形的文字按阅读顺序近似呈现" } : {}) });
       } else if (tag === "pic") {
         const embedded = first(element, "blip")?.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "embed");
         const mediaPath = relations.get(embedded);
@@ -259,5 +260,5 @@
     return items;
   }
 
-  window.DocumentCore = Object.freeze({ OFFICE_EXTENSIONS, CONVERTIBLE, kindOf, cleanName, htmlToMarkdown, markdownToDocx, pdfToMarkdown, pdfLineGroups, openPresentation, loadSlide });
+  window.DocumentCore = Object.freeze({ OFFICE_EXTENSIONS, CONVERTIBLE, kindOf, cleanName, htmlToMarkdown, markdownToDocx, pdfToMarkdown, pdfPageToMarkdown, pdfLineGroups, openPresentation, loadSlide });
 })();

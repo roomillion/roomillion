@@ -2,15 +2,250 @@
   "formatVersion": "0.1",
   "id": "cn.zhibian.example.audio-analysis",
   "name": "音频分析室",
-  "version": "1.0.0",
-  "publisher": { "id": "cn.zhibian", "name": "千万间 Roomillion" },
-  "runtime": { "roomSdk": "1", "minimumWorkbench": "0.3.0-alpha.51" },
+  "version": "1.1.0",
+  "publisher": {
+    "id": "cn.zhibian",
+    "name": "千万间 Roomillion"
+  },
+  "runtime": {
+    "roomSdk": "1",
+    "minimumWorkbench": "0.3.0-alpha.51"
+  },
   "entry": "app/index.html",
   "permissions": {
     "database": "private",
-    "files": ["pick", "export"],
-    "ai": { "roles": ["general", "audio"] },
+    "files": [
+      "pick",
+      "export"
+    ],
+    "ai": {
+      "roles": [
+        "general",
+        "audio"
+      ]
+    },
     "network": []
   },
-  "hostModules": []
+  "hostModules": [],
+  "actions": [
+    {
+      "id": "list-models",
+      "name": "可用音频模型",
+      "description": "查询真正支持音频输入、可选择的模型，以及当前设备单个音频大小上限。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "list-audio",
+      "name": "查询音频",
+      "description": "按名称查找本房间持久保存的音频，返回分页和已接收但尚未导入的音频制品。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "每页条数，默认20，最多100",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "description": "分页偏移量，默认0",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "query": {
+            "type": "string",
+            "description": "可选文件名关键词"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "import-audio",
+      "name": "导入管家传入的音频",
+      "description": "先将附件或其他房间的音频制品传入本房间，再以 artifactId 导入。校验文件内容与大小；重复导入相同制品不重复登记。无文件选择弹窗。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifactId": {
+            "type": "string",
+            "description": "当前房间收到的音频制品 ID"
+          }
+        },
+        "required": [
+          "artifactId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "analyze",
+      "name": "分析或转写音频",
+      "description": "处理已导入音频。music=音乐分析，meeting=会议转写。可指定音频模型，否则选工作台默认音频模型或首个就绪音频模型。结束后保存历史并发布完整 Markdown 制品，返回 runId、状态和 artifacts。只支持一次处理一个音频，可停止；失败/停止保留草稿，已有结果不覆盖。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "description": "list-audio 返回的音频 id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "music",
+              "meeting"
+            ]
+          },
+          "profileId": {
+            "type": "string",
+            "description": "可选，list-models 返回的就绪音频模型 ID"
+          }
+        },
+        "required": [
+          "sourceId",
+          "mode"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "list-results",
+      "name": "查询处理记录",
+      "description": "按音频或模式筛选所有完成、失败、停止和中断的历史，返回编号、模型、状态和字数，不触发 AI。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "每页条数，默认20，最多100",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "description": "分页偏移量，默认0",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "list-audio 返回的音频 id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "music",
+              "meeting"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "get-result",
+      "name": "读取处理结果",
+      "description": "分段读取正文及来源音频、实际模式、模型和状态。默认8000字，按nextOffset继续读取；不会再次调用模型。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "list-results 或 analyze 返回的 runId"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "正文字符偏移，默认0",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "limit": {
+            "type": "integer",
+            "description": "每次字符数，默认8000，最多16000",
+            "minimum": 1,
+            "maximum": 16000
+          }
+        },
+        "required": [
+          "runId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "export",
+      "name": "生成 Markdown 文件",
+      "description": "按原始分析模式、音频和模型生成完整结果制品，供下载或传给文档房间转换成 PDF。默认仅导出已完成结果；明确需要未完成草稿时 allowIncomplete=true，文件会标明草稿。不会重新调用 AI。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "list-results 或 analyze 返回的 runId"
+          },
+          "allowIncomplete": {
+            "type": "boolean",
+            "description": "是否允许导出未完成草稿，默认false"
+          }
+        },
+        "required": [
+          "runId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "remove-result",
+      "name": "删除一条处理记录",
+      "description": "删除指定结果，音频与其他结果保留。需用户确认。",
+      "effect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "list-results 或 analyze 返回的 runId"
+          }
+        },
+        "required": [
+          "runId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "remove-audio",
+      "name": "删除音频及记录",
+      "description": "永久删除本房间保存的音频和相关的全部处理记录；用户原始文件不受影响，已发布的结果制品保留。需用户确认。",
+      "effect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "description": "list-audio 返回的音频 id"
+          }
+        },
+        "required": [
+          "sourceId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
 }

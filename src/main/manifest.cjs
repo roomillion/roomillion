@@ -66,7 +66,7 @@ function normalizeNetworkOrigin(value) {
 
 function validatePermissions(value) {
   assertPlainObject(value, "permissions");
-  const allowedKeys = new Set(["database", "files", "ai", "network", "browser", "compute", "tools", "credentials", "multiplayer"]);
+  const allowedKeys = new Set(["database", "files", "ai", "network", "browser", "compute", "tools", "credentials", "multiplayer", "media", "location", "schedules"]);
   for (const key of Object.keys(value)) {
     if (!allowedKeys.has(key)) {
       throw new ManifestError(`不支持的权限字段：${key}`);
@@ -75,6 +75,14 @@ function validatePermissions(value) {
 
   if (value.database !== undefined && value.database !== "private") {
     throw new ManifestError("MVP 只支持 private 数据库权限");
+  }
+  if (value.schedules !== undefined && (!Array.isArray(value.schedules) || value.schedules.some(item => item !== "manage") || new Set(value.schedules).size !== value.schedules.length)) throw new ManifestError("permissions.schedules 只能声明 manage，且不能重复");
+  if (value.location !== undefined && (!Array.isArray(value.location) || value.location.some(item => item !== "approximate") || new Set(value.location).size !== value.location.length)) {
+    throw new ManifestError("permissions.location 只能声明 approximate，且不能重复");
+  }
+
+  if (value.media !== undefined && (!Array.isArray(value.media) || value.media.some(item => item !== "microphone") || new Set(value.media).size !== value.media.length)) {
+    throw new ManifestError("permissions.media 只能声明 microphone，且不能重复");
   }
 
   if (value.files !== undefined) {
@@ -99,14 +107,14 @@ function validatePermissions(value) {
 
   if (value.browser !== undefined) {
     if (!Array.isArray(value.browser)) throw new ManifestError("permissions.browser 必须是数组");
-    const allowedBrowserPermissions = new Set(["navigate", "download"]);
+    const allowedBrowserPermissions = new Set(["navigate", "read", "download"]);
     for (const permission of value.browser) {
       if (!allowedBrowserPermissions.has(permission)) {
         throw new ManifestError(`不支持的浏览器权限：${permission}`);
       }
     }
-    if (value.browser.includes("download") && !value.browser.includes("navigate")) {
-      throw new ManifestError("浏览器下载权限需要同时声明 navigate");
+    if ((value.browser.includes("download") || value.browser.includes("read")) && !value.browser.includes("navigate")) {
+      throw new ManifestError("浏览器下载或读取权限需要同时声明 navigate");
     }
   }
 
@@ -150,6 +158,8 @@ function validatePermissions(value) {
   }
   return {
     ...value,
+    ...(value.schedules === undefined ? {} : { schedules: [...value.schedules] }),
+    ...(value.media === undefined ? {} : { media: [...value.media] }),
     ...(value.multiplayer === undefined ? {} : { multiplayer: [...value.multiplayer] }),
     ...(value.files === undefined ? {} : { files: [...new Set(value.files)] }),
     ...(value.browser === undefined ? {} : { browser: [...new Set(value.browser)] }),

@@ -27,6 +27,11 @@ object RoomAgentTools {
         ))
     }
     fun capabilities(): JSONObject = JSONObject().put("platform","android").put("modules",JSONArray(AndroidModuleCatalog.supported.toList()))
+        .put("schedules", "permissions.schedules:['manage']；room.schedules.create({title,rule:{kind:'daily',time:'09:00',timezone:'Asia/Shanghai'},target:{type:'room',roomId:(await room.getInfo()).id,actionId:已声明并注册的操作ID,input:{}}})；规则也支持once(at带时区ISO)、interval(minutes>=1)、weekly(time,timezone,days:[1..7])。list/update(id,{enabled:false})/remove/runNow/cancel；只管理本房间任务，工作台统一查看。需工作台保持运行，安卓后台可能延迟；重开合并补跑，失败暂停，不重叠。")
+        .put("location", "permissions.location:['approximate']；房间授权+Android大致位置授权后，前台调用room.location.getCurrentPosition({timeoutMs:20000})单次定位，返回latitude/longitude（两位小数）、accuracy、timestamp、approximate:true、city/region/country（可为空）。无持续或后台定位；失败时允许手动填写城市。桌面暂不支持，跨平台房间需检测room.location。")
+        .put("roomNetwork", "支持 room.network.getStatus/request/open/read/close/cancel/onStatusChanged；精确 HTTPS 服务源声明+房间联网授权+总开关。read 返回 {data:Uint8Array,bytes,done}；支持大正文分块上传和流式响应。不能直接 fetch 外部服务。")
+        .put("roomCredentials", "permissions.credentials:[alias]；room.credentials.set({alias,origin,headerName,prefix,value,remember}) 保存房间独立凭据，list只返回元数据，remove只删除自己的 Key。remember使用Android Keystore加密；密钥不可保存进源码、数据库或分享包。room.network传credentialAlias注入。")
+        .put("microphone", "permissions.media:['microphone']；房间授权+系统录音授权后，用户开始录音时调用getUserMedia({audio:true,video:false})，用AudioWorklet/MediaRecorder采集，结束必须stop全部tracks。仅前台房间可录音；后台和锁屏结束录音，不支持相机或屏幕采集。")
         .put("roomActions", "可在 manifest.actions 声明 id/name/description/effect/inputSchema/outputSchema，并调用 room.actions.register(id, async(input,context)=>result)。effect 为 read/write/destructive/external；删除和对外发送由工作台助手确认。context 提供 report/isCancelled/throwIfCancelled。result.artifacts 可发布本房间制品 ID，助手负责受控传递文件；不共享数据库、路径或密钥。复用按钮业务逻辑，测试按钮行为及操作结果；大数据通过制品发布。")
         .put("sdk",JSONArray(listOf("getInfo","db.query/run","storage.get/set","ai.listModels/generate/onModelsChanged","blobs/artifacts","files.pickText/pickBinary/openBinary/readBinary/closeBinary/exportText/exportBinary/beginExport/writeExport/finishExport/abortExport","documents.markdownToPdf","multiplayer.getStatus/create/join/send/read/leave")))
         .put("limits",JSONObject().put("aiMediaBytes",AiMediaCodec.MAX_REQUEST_BYTES).put("directBinaryBytes",32*1024*1024))

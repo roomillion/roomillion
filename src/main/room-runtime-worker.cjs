@@ -62,6 +62,20 @@ function start(input, schemeRegistered = false) {
       return withEvent ? fn(event, ...args) : fn(...args);
     });
     handle("room:getInfo", () => room);
+    const isolatedSchedules = await new (require("../shared/scheduler.cjs").Scheduler)({
+      id: () => crypto.randomBytes(16).toString("hex"), storage: { read: async () => null, write: async () => {} },
+      executor: { validate: async (_owner, target) => {
+        const action = room.actions?.find(action => action.id === target.actionId);
+        if (!action) throw new Error("房间尚未声明此定时操作");
+        require("./room-action-schema.cjs").validateValue(action.inputSchema, target.input); return JSON.stringify(action);
+      }, start: async () => { throw new Error("隔离检查不执行真实定时任务"); }, cancel: async () => {} }
+    }).init();
+    handle("room:scheduleList", () => isolatedSchedules.list(`room:${room.id}`), ["schedules", "manage"]);
+    handle("room:scheduleCreate", input => isolatedSchedules.create(`room:${room.id}`, input), ["schedules", "manage"]);
+    handle("room:scheduleUpdate", (id, patch) => isolatedSchedules.update(`room:${room.id}`, id, patch), ["schedules", "manage"]);
+    handle("room:scheduleRemove", id => isolatedSchedules.remove(`room:${room.id}`, id), ["schedules", "manage"]);
+    handle("room:scheduleCancel", id => isolatedSchedules.cancel(`room:${room.id}`, id), ["schedules", "manage"]);
+    handle("room:scheduleRunNow", () => { throw new Error("隔离检查不执行真实定时任务"); }, ["schedules", "manage"]);
     handle("room:actionRegister", ids => {
       const declared = new Set((room.actions || []).map(action => action.id));
       if (!Array.isArray(ids) || ids.some(id => !declared.has(id))) throw new Error("操作未在 manifest.actions 中声明");
@@ -168,7 +182,16 @@ function start(input, schemeRegistered = false) {
     }, runtimeAiPermission, true);
     handle("room:aiBatch", (requests, options) => aiMock.batch(requests, options), runtimeAiPermission);
     handle("room:credentialList", () => []);
-    handle("room:networkGetStatus", () => ({ enabled: false, allowed: false, reason: "隔离检查禁止外网" }));
+    const rejectIsolatedCredentials = () => { throw new Error("隔离检查不保存真实 API 凭据"); };
+    handle("room:credentialSet", rejectIsolatedCredentials);
+    handle("room:credentialRemove", rejectIsolatedCredentials);
+    handle("room:networkGetStatus", () => ({ workbenchAllowed: false, roomAllowed: false, available: false, origins: [], streaming: true, reason: "隔离检查禁止外网" }));
+    for (const channel of ["room:networkRequest", "room:networkOpen", "room:networkRead"]) handle(channel, () => { throw new Error("隔离运行检查不发出真实网络请求，请另行测试服务接口"); });
+    handle("room:networkClose", () => false);
+    handle("room:networkCancel", () => false);
+    if (room.requestedPermissions?.media?.length) {
+      report.limitations.push("麦克风仅检查离线界面；隔离检查不录制用户声音，实际语音需另行验收");
+    }
     // Capability queries work offline; isolated checks never open real LAN sockets.
     handle("room:multiplayerGetStatus", () => ({ supported: true, canHost: true, transport: "lan", role: null, connected: false, peerId: null, isolated: true }), ["multiplayer"]);
     const rejectIsolatedMultiplayer = () => { throw new Error("隔离运行检查不创建或连接真实联机游戏；请用手机和电脑另行验证"); };
@@ -318,6 +341,8 @@ function start(input, schemeRegistered = false) {
     handle("room:jobRecover", () => jobs.recover(room.id), ["database"]);
     const createTestView = () => {
       const view = views.createView(room.id);
+      view.webContents.session.setPermissionRequestHandler((_sender, _permission, callback) => callback(false));
+      view.webContents.session.setPermissionCheckHandler(() => false);
       // This window is intentionally hidden. Chromium otherwise stretches short test waits
       // to background timer intervals, letting streams finish before the cancel click.
       view.webContents.setBackgroundThrottling(false);

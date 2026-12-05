@@ -2,11 +2,23 @@
   "formatVersion": "0.1",
   "id": "cn.zhibian.example.offline-3d-collector",
   "name": "离线 3D 晶体挑战",
-  "version": "1.0.0",
-  "publisher": { "id": "cn.zhibian", "name": "千万间 Roomillion" },
-  "runtime": { "roomSdk": "1", "minimumWorkbench": "0.3.0-alpha.1" },
+  "version": "1.1.0",
+  "publisher": {
+    "id": "cn.zhibian",
+    "name": "千万间 Roomillion"
+  },
+  "runtime": {
+    "roomSdk": "1",
+    "minimumWorkbench": "0.4.2"
+  },
   "entry": "app/index.html",
-  "permissions": { "network": [] },
+  "permissions": {
+    "database": "private",
+    "files": [
+      "export"
+    ],
+    "network": []
+  },
   "hostModules": [
     "graphics.three@1",
     "physics.rapier@1",
@@ -14,5 +26,159 @@
     "game.audio@1",
     "game.assets@1"
   ],
-  "embeddedDependencies": []
+  "embeddedDependencies": [],
+  "actions": [
+    {
+      "id": "get-game",
+      "name": "查看关卡",
+      "description": "获取当前进度、设置、统计、玩家与剩余晶体坐标、障碍半径及移动方向。位置为房间内部游戏坐标。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "start-game",
+      "name": "开始或继续挑战",
+      "description": "开始新挑战或继续已暂停进度，不会覆盖未完成挑战。切换窗口会自动暂停。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "pause-game",
+      "name": "暂停并保存",
+      "description": "暂停本次挑战并保存当前进度。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "restart-game",
+      "name": "重新开始挑战",
+      "description": "将当前未完成进度记为重新开始，再开始新挑战；已有成绩保留。",
+      "effect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "set-settings",
+      "name": "调整游戏设置",
+      "description": "设置音效、镜头动效、画质、难度。会先暂停；难度下次新挑战生效。保存后可继续挑战。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sound": {
+            "type": "boolean"
+          },
+          "motion": {
+            "type": "boolean"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "low",
+              "high"
+            ]
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "easy",
+              "normal",
+              "hard"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "move-player",
+      "name": "操控玩家移动",
+      "description": "按实际物理运行100–2000毫秒；先开始或继续挑战。forward减小z，back增大z，left减小x，right增大x；jump可跳过低矮障碍。返回实际位置与进度，不瞬移、不保证动作后获胜。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "back",
+              "left",
+              "right",
+              "idle"
+            ]
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 2000
+          },
+          "jump": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "direction"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "list-runs",
+      "name": "查看挑战成绩",
+      "description": "累计统计与最近20次明细，未完成挑战不计入获胜或超时。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "clear-records",
+      "name": "清空成绩",
+      "description": "清空累计与最近成绩，当前挑战进度保留，不可撤销。",
+      "effect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "export-records",
+      "name": "导出成绩",
+      "description": "发布含累计统计、最近20次成绩、设置及当前进度的JSON制品。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ]
 }

@@ -59,8 +59,12 @@ class FakeGuestWebContents extends EventEmitter {
     this.loading = false;
     this.emit("did-stop-loading");
   }
+  downloadURL(url) { this.downloaded = url; }
   reload() { this.reloaded = true; }
   stop() { this.stopped = true; this.loading = false; }
+  async executeJavaScriptInIsolatedWorld(world, scripts) { this.extraction={world,scripts};if(this.pendingExtraction)return this.pendingExtraction;return {title:this.title,url:this.url,text:"开头论点\n"+"网页正文".repeat(6000),links:[{label:"下一页",url:"https://example.com/next"}],headings:[{level:1,text:"文章标题"}]}; }
+  findInPage(text,options) { this.findOptions={text,options};const id=++nextId;queueMicrotask(()=>this.emit("found-in-page",{}, {requestId:id,finalUpdate:true,matches:3,activeMatchOrdinal:1}));return id; }
+  stopFindInPage(action) { this.stoppedFind=action; }
   close() { if (!this.destroyed) { this.destroyed = true; this.emit("destroyed"); } }
 }
 
@@ -190,3 +194,74 @@ function mainWindowHasNoGuest(service, roomId) {
   const record = service.rooms.get(roomId);
   return [...record.tabs.values()].every((tab) => tab.parent === null);
 }
+
+test("page text and links use a fixed isolated-world reader, stable pages and separate read permission", async () => {
+  const { service,roomId,permissions,networkState }=fixture();networkState.roomNetworkEnabled=true;
+  const opened=await service.createTab(roomId,"example.com"),tabId=opened.activeTabId;
+  assert.throws(()=>service.readPage(roomId,tabId),/读取|浏览网页/);
+  permissions.add("read");const first=await service.readPage(roomId,tabId),guest=service.rooms.get(roomId).tabs.get(tabId).view.webContents;
+  assert.equal(first.text.length,8000);assert.equal(first.nextOffset,8000);assert.equal(first.trust,"untrusted-web");assert.equal(guest.extraction.world,1007);assert.equal(guest.extraction.scripts.length,1);
+  const rest=await service.readPage(roomId,tabId,{snapshotId:first.snapshotId,offset:16000});assert.equal(rest.text.length,8000);assert.equal(rest.snapshotId,first.snapshotId);
+  const links=await service.readPage(roomId,tabId,{snapshotId:first.snapshotId,section:"links"});assert.equal(links.items[0].index,0);assert.equal(links.items[0].url,"https://example.com/next");
+  await assert.rejects(service.readPage(roomId,tabId,{code:"process.env"}),/参数/);
+  await service.followLink(roomId,tabId,first.snapshotId,0);assert.equal(guest.url,"https://example.com/next");await assert.rejects(service.readPage(roomId,tabId,{snapshotId:first.snapshotId}),/失效/);
+  const fresh=await service.readPage(roomId,tabId);service.closeTab(roomId,tabId);assert.throws(()=>service.readPage(roomId,tabId,{snapshotId:fresh.snapshotId}),/尚未打开/);service.dispose();
+});
+test("revoked access, page changes and closed tabs invalidate in-flight page extraction", async () => {
+  for(const mutate of [f=>{f.permissions.delete("read");f.service.handlePermissionsChanged(f.roomId);},f=>{f.service.closeTab(f.roomId,f.tabId);},f=>{f.tab.documentVersion++;}]){
+    const f=fixture();f.networkState.roomNetworkEnabled=true;f.permissions.add("read");const opened=await f.service.createTab(f.roomId,"example.com");f.tabId=opened.activeTabId;f.tab=f.service.rooms.get(f.roomId).tabs.get(f.tabId);let done;f.tab.view.webContents.pendingExtraction=new Promise(resolve=>done=resolve);const pending=f.service.readPage(f.roomId,f.tabId);mutate(f);done({title:"private",url:"https://example.com/",text:"private",links:[],headings:[]});await assert.rejects(pending);f.service.dispose();
+  }
+});
+test("guest overlays stay hidden during room dialogs and failures expose the host's error surface", async () => {
+  const {service,roomId,mainWindow,networkState}=fixture();networkState.roomNetworkEnabled=true;const opened=await service.createTab(roomId,"example.com"),tab=service.rooms.get(roomId).tabs.get(opened.activeTabId);
+  service.setViewport(roomId,{x:0,y:100,width:700,height:400});assert.equal(mainWindow.contentView.children.has(tab.view),true);
+  service.setViewport(roomId,null);assert.equal(mainWindow.contentView.children.has(tab.view),false);service.setViewport(roomId,{x:0,y:100,width:700,height:400});
+  service.hideRoom(roomId);service.setViewport(roomId,{x:0,y:120,width:700,height:400});assert.equal(mainWindow.contentView.children.has(tab.view),false);service.showRoom(roomId);assert.equal(mainWindow.contentView.children.has(tab.view),true);
+  tab.view.webContents.emit("did-fail-load",{},-105,"ERR_NAME_NOT_RESOLVED","https://invalid.test/",true);assert.equal(mainWindow.contentView.children.has(tab.view),false);assert.match(service.getState(roomId).tabs[0].error,/RESOLVED/);service.dispose();
+});
+test("native page finding is bounded and canceled on read permission revocation", async () => {
+  const f=fixture();f.permissions.add("read");f.networkState.roomNetworkEnabled=true;const {activeTabId}=await f.service.createTab(f.roomId,"example.com"),tab=f.service.rooms.get(f.roomId).tabs.get(activeTabId);
+  const found=await f.service.findInPage(f.roomId,activeTabId,"正文",{findNext:true});assert.equal(found.matches,3);assert.equal(found.activeMatchOrdinal,1);
+  await f.service.findInPage(f.roomId,activeTabId,"");assert.equal(tab.view.webContents.stoppedFind,"clearSelection");assert.throws(()=>f.service.findInPage(f.roomId,activeTabId,"x",{code:"eval"}),/参数/);
+  tab.view.webContents.findInPage=()=>123;const pending=f.service.findInPage(f.roomId,activeTabId,"pending");f.permissions.delete("read");f.service.handlePermissionsChanged(f.roomId);await assert.rejects(pending,/撤销/);f.service.dispose();
+});
+
+class FakeDownload extends EventEmitter {
+  getFilename() { return "download.txt"; }
+  pause() { this.paused = true; }
+  resume() { this.resumed = true; }
+  cancel() { this.cancelled = true; this.emit("done", {}, "cancelled"); }
+  setSavePath(value) { this.path = value; }
+  getReceivedBytes() { return 4; }
+  getTotalBytes() { return 9; }
+}
+test("snapshot downloads require read and download grants, publish lifecycle without system paths", async () => {
+  const f=fixture(); f.networkState.roomNetworkEnabled=true; f.permissions.add("read");
+  const {activeTabId}=await f.service.createTab(f.roomId,"example.com");
+  const guest=f.service.rooms.get(f.roomId).tabs.get(activeTabId).view.webContents;
+  const snapshot=await f.service.readPage(f.roomId,activeTabId);
+  f.permissions.delete("download"); assert.throws(()=>f.service.downloadLink(f.roomId,activeTabId,snapshot.snapshotId,0),/下载权限/);
+  f.permissions.add("download"); assert.equal(f.service.downloadLink(f.roomId,activeTabId,snapshot.snapshotId,0).requested,true);
+  assert.equal(guest.downloaded,"https://example.com/next");
+  f.service.dialog.showSaveDialog=async()=>({canceled:false,filePath:"C:/private/download.txt"});
+  const item=new FakeDownload(); guest.session.emit("will-download",{},item,guest);
+  await new Promise(resolve=>setImmediate(resolve)); assert.equal(item.resumed,true);
+  item.emit("updated",{},"progressing"); item.emit("done",{},"completed");
+  const [download]=f.service.getState(f.roomId).downloads;
+  assert.equal(download.status,"completed"); assert.equal(download.receivedBytes,4);
+  assert.equal(JSON.stringify(download).includes("private"),false);
+  assert.equal(f.service.rooms.get(f.roomId).downloads.size,0); f.service.dispose();
+});
+test("download dialogs cannot restore revoked access or resurrect a closed room", async () => {
+  for(const mutation of [f=>{f.permissions.delete("download");f.service.handlePermissionsChanged(f.roomId);},f=>{f.networkState.roomNetworkEnabled=false;f.service.handleNetworkPolicyChanged();},f=>f.service.destroyRoom(f.roomId)]){
+    const f=fixture();f.networkState.roomNetworkEnabled=true;
+    const {activeTabId}=await f.service.createTab(f.roomId,"example.com");
+    const guest=f.service.rooms.get(f.roomId).tabs.get(activeTabId).view.webContents;
+    let choose; f.service.dialog.showSaveDialog=()=>new Promise(resolve=>choose=resolve);
+    const item=new FakeDownload();guest.session.emit("will-download",{},item,guest);
+    mutation(f); const closed=!f.service.rooms.has(f.roomId);
+    choose({canceled:false,filePath:"C:/private/download.txt"});await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(item.cancelled,true);assert.equal(item.resumed,undefined);assert.equal(item.path,undefined);
+    if(closed)assert.equal(f.service.rooms.has(f.roomId),false);f.service.dispose();
+  }
+});

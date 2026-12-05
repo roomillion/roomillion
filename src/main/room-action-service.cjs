@@ -67,7 +67,7 @@ class RoomActionService {
     if (!enabled) for (const task of this.tasks.values()) if (task.roomId === roomId && !finalStates.has(task.status)) await this.cancel(task.sessionId, task.id);
     return enabled;
   }
-  assertAccess(roomId) { if (this.disposed || this.access[roomId] === false) throw new Error("该房间已关闭助手访问"); }
+  assertAccess(roomId) { if (this.disposed || this.access[roomId] === false || this.access[this.roomStore.getRoom(roomId)?.sourceRoomId] === false) throw new Error("该房间已关闭助手访问"); }
   register(roomId, sender, ids) {
     if (!Array.isArray(ids) || ids.some(id => typeof id !== "string")) throw new Error("操作注册列表无效");
     return this.definitions(roomId).then(({ room, actions }) => {

@@ -21,13 +21,13 @@ app.setPath("userData", path.join(root, "profile"));
 app.disableHardwareAcceleration(); app.commandLine.appendSwitch("disable-gpu");
 protocol.registerSchemesAsPrivileged([{ scheme: "room", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false, stream: true } }]);
 let views, assistant, actions, database, blobs, window, unregister;
-const inventory = "cn.zhibian.example.inventory", documents = "cn.zhibian.example.document-workbench", meeting = "cn.zhibian.example.meeting-actions";
+const inventory = "cn.zhibian.example.inventory", documents = "cn.zhibian.example.document-workbench", meeting = "cn.zhibian.example.meeting-actions", debate = "cn.zhibian.example.ai-debate";
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 async function waitFor(predicate, timeout = 15000) { const end = Date.now() + timeout; while (Date.now() < end) { if (await predicate()) return; await sleep(50); } throw new Error("Smoke 等待超时"); }
 function answer(content, error) { return { role: "assistant", content, api: "openai-completions", provider: "smoke", model: "smoke", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: error ? "error" : content.some(part => part.type === "toolCall") ? "toolUse" : "stop", ...(error ? { errorMessage: error } : {}), timestamp: Date.now() }; }
 async function smoke() {
   const store = await new RoomStore(path.join(root, "data")).init();
-  for (const name of ["inventory", "document-workbench", "meeting-actions"]) await store.installPackage(path.join(repository, "resources/examples", `${name}.room`), { source: "builtin" });
+  for (const name of ["inventory", "document-workbench", "meeting-actions", "ai-debate"]) await store.installPackage(path.join(repository, "resources/examples", `${name}.room`), { source: "builtin" });
   database = await new RoomDatabaseService(store).init(); blobs = new RoomBlobService(store);
   window = new BrowserWindow({ show: false, width: 1400, height: 940, titleBarStyle: "hidden", titleBarOverlay: true, webPreferences: { preload: path.join(repository, "src/preload/workbench-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   const errors = []; window.webContents.on("console-message", event => { if (event.level === "error") errors.push(event.message); });
@@ -37,7 +37,7 @@ async function smoke() {
   actions = await new RoomActionService({ roomStore: store, roomViews: views, blobService: blobs, onEvent: emit }).init();
   const ai = await new AiService(store.dataRoot).init();
   const { AssistantMessageEventStream } = await import("@earendil-works/pi-ai/utils/event-stream");
-  let broken = false, polls = 0;
+  let broken = false, polls = 0, debateProfiles = [];
   if (realMode) {
     if (!process.env.MIMO_API_KEY) throw new Error("需要 MIMO_API_KEY 环境变量");
     await ai.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.5", apiKey: process.env.MIMO_API_KEY, rememberKey: false });
@@ -47,7 +47,14 @@ async function smoke() {
     const last = context.messages.at(-1); const stream = new AssistantMessageEventStream(); let result;
     const call = (name, input, suffix = "0") => answer([{ type: "toolCall", name, id: `t${turn}-${suffix}`, arguments: input }]);
     const payload = last.role === "toolResult" ? JSON.parse(last.content[0].text) : null;
-    if (last.role === "user") {
+    if (String(users.at(-1)?.content).startsWith("辩论测试")) {
+      if (last.role === "user") result = call("find_rooms", { query: "辩论" });
+      else if (last.toolName === "find_rooms") result = call("inspect_room_actions", { roomId: debate }, "inspect");
+      else if (last.toolName === "inspect_room_actions") result = call("call_room_action", { roomId: debate, actionId: "list-models", input: {} }, "models");
+      else if (["queued", "running"].includes(payload?.status)) result = call("get_room_task", { taskId: payload.id, waitMs: 1000 }, `wait-${++polls}`);
+      else if (payload?.actionId === "list-models") result = call("call_room_action", { roomId: debate, actionId: "run-debate", input: { topic: "城市是否应该鼓励骑行", positiveProfileId: debateProfiles[0].id, negativeProfileId: debateProfiles[1].id, judgeProfileId: debateProfiles[2].id, maxTurns: 2, speechLength: 200 } }, "run");
+      else { assert.equal(payload.status, "completed"); assert.equal(payload.result.status, "finished"); assert.equal(payload.artifacts.length, 1); result = answer([{ type: "text", text: "辩论和评审已经完成，记录可在执行结果中保存。" }]); }
+    } else if (last.role === "user") {
       if (turn === 1) result = call("call_room_action", { roomId: inventory, actionId: "add", input: { name: "铅笔", quantity: 5, note: "助手登记" } });
       else if (turn === 2) result = call("call_room_action", { roomId: inventory, actionId: "set-quantity", input: { id: 1, quantity: 8 } });
       else if (turn === 3) result = call("call_room_action", { roomId: inventory, actionId: "export", input: { format: "markdown" } });
@@ -128,9 +135,63 @@ async function smoke() {
   assert.ok(geometry.overflow <= 2); assert.ok(geometry.buttons > 3);
   await waitFor(() => window.webContents.executeJavaScript("!document.getElementById('assistantSend').disabled && document.querySelectorAll('#assistantMessages .assistantMessage.user').length === 5"));
   await sleep(150);
+  // The same real Pi tool loop discovers a room, chooses three distinct profiles,
+  // waits for the debate and receives an actual downloadable Markdown artifact.
+  for (const label of ["正方测试", "反方测试", "裁判测试"]) debateProfiles.push(await ai.saveProfile({ name: label, label, baseUrl: "https://example.invalid/v1", model: label, apiKey: "synthetic-only", rememberKey: false }));
+  let replies = [], generated = [];
+  ai.complete = async ({ profileId, prompt, signal }) => {
+    generated.push({ profileId, prompt }); const next = replies.shift(); assert.ok(next, "不应出现未预期的模型调用");
+    if (next.hold) await new Promise((resolve, reject) => { const cancel = () => reject(new Error("模拟请求已取消")); if (signal.aborted) cancel(); else signal.addEventListener("abort", cancel, { once: true }); });
+    if (next.error) throw new Error(next.error);
+    return { text: next.text, model: debateProfiles.find(profile => profile.id === profileId).model };
+  };
+  replies = [{ text: "正方赞成骑行" }, { text: "反方指出道路条件差异" }, { text: "【获胜方】平局，双方各有充分理由。" }];
+  await turn("辩论测试：设置三个不同模型，运行并生成记录");
+  const debateTask = actions.list(sessionId).find(task => task.actionId === "run-debate"); assert.equal(debateTask.status, "completed", debateTask.error);
+  assert.deepEqual(generated.map(call => call.profileId), debateProfiles.map(profile => profile.id));
+  const markdown = Buffer.from((await blobs.read(debate, debateTask.artifacts[0].id, { length: 30000 })).data).toString();
+  assert.match(markdown, /城市是否应该鼓励骑行/); assert.match(markdown, /正方赞成骑行/); assert.match(markdown, /反方指出道路条件差异/); assert.match(markdown, /【获胜方】平局/); assert.match(markdown, /裁判测试/); assert.doesNotMatch(markdown, /synthetic-only/);
+  await window.webContents.executeJavaScript(`window.workbench.assistant.saveArtifact(${JSON.stringify(sessionId)},${JSON.stringify(debateTask.id)},${JSON.stringify(debateTask.artifacts[0].id)})`); assert.equal(await fs.readFile(outputPath, "utf8"), markdown);
+  const debateView = views.views.get(debate).webContents;
+  const page = code => debateView.executeJavaScript(code);
+  async function invoke(actionId, input = {}, expected = "completed") { const task = await actions.start(sessionId, debate, actionId, input); const result = await actions.wait(sessionId, task.id, 10000); assert.equal(result.status, expected, result.error); return result; }
+  const config = { topic: "学校是否应该增加户外课程", positiveProfileId: debateProfiles[0].id, negativeProfileId: debateProfiles[1].id, judgeProfileId: debateProfiles[2].id, maxTurns: 2, speechLength: 200 };
+  await invoke("configure", { ...config, positiveProfileId: "missing-model" }, "uncertain");
+  assert.equal((await database.query(debate, "SELECT count(*) AS n FROM debates"))[0].n, 1);
+  await assert.rejects(actions.start(sessionId, debate, "run-debate", { ...config, maxTurns: 3 }), /允许的选项/);
+  await invoke("configure", config);
+  const oldExport = await invoke("export", { debateId: 1 }); assert.equal(oldExport.result.topic, "城市是否应该鼓励骑行"); assert.equal(generated.length, 3);
+  // A middle failure and renderer reload preserve completed speeches and models.
+  replies = [{ text: "已保存的正方观点" }, { error: "模拟反方故障" }];
+  await invoke("run-debate", {}, "uncertain");
+  assert.equal((await invoke("get-debate")).result.debate.turnCount, 1);
+  await page(`document.getElementById('positiveModel').value=${JSON.stringify(debateProfiles[1].id)};document.getElementById('positiveModel').dispatchEvent(new Event('change'));document.getElementById('exportButton').click()`);
+  await waitFor(async () => (await fs.readFile(outputPath, "utf8")).includes("已保存的正方观点"));
+  assert.match(await fs.readFile(outputPath, "utf8"), /正方：正方测试/);
+  await page("delete document.documentElement.dataset.roomReady"); debateView.reload(); await waitFor(() => page("document.documentElement.dataset.roomReady==='true'"));
+  replies = [{ text: "恢复的反方观点" }, { text: "恢复后的裁判结论" }]; const resumed = await invoke("resume-debate", { debateId: 2 }); assert.equal(resumed.result.debateId, 2);
+  const restored = (await invoke("get-debate", { debateId: 2 })).result.debate; assert.equal(restored.status, "finished"); assert.equal(restored.messages.filter(message => message.role === "positive").length, 1); assert.equal(restored.messages.filter(message => message.role === "negative").length, 1);
+  const before = generated.length; await invoke("resume-debate", { debateId: 2 }); assert.equal(generated.length, before, "已完成的辩论不再调用 AI");
+  replies = [{ text: "评审重试正方" }, { text: "评审重试反方" }, { error: "模拟裁判故障" }]; await invoke("run-debate", config, "uncertain");
+  replies = [{ text: "只重试裁判" }]; const judgeStart = generated.length; await invoke("resume-debate", { debateId: 3 }); assert.equal(generated.length, judgeStart + 1); assert.equal(generated.at(-1).profileId, debateProfiles[2].id);
+  // Cancellation aborts the current room-scoped AI request, then resumes the
+  // same database record. UI controls cannot start a conflicting second loop.
+  replies = [{ hold: true }]; const cancellation = await actions.start(sessionId, debate, "run-debate", config); await waitFor(() => page("activeRequestId!==null"));
+  assert.equal(await page("document.getElementById('resetButton').disabled&&document.getElementById('positiveModel').disabled"), true);
+  await actions.cancel(sessionId, cancellation.id); await waitFor(() => page("execution===null&&assistantContext===null"));
+  assert.equal((await invoke("get-debate", { debateId: 4 })).result.debate.status, "paused");
+  replies = [{ text: "停止后正方" }, { text: "停止后反方" }, { text: "停止后裁判" }]; await invoke("resume-debate", { debateId: 4 });
+  const records = await database.query(debate, "SELECT count(*) AS n FROM debates"); assert.equal(records[0].n, 4);
+  // Manual human/AI mode and its export still use the same business functions.
+  replies = [{ text: "人工辩论中的反方" }, { text: "人工辩论中的裁判" }];
+  await page("resetDebate();document.getElementById('topicInput').value='人工与AI共同辩论';document.getElementById('positiveType').value='human';document.getElementById('positiveType').dispatchEvent(new Event('change'));document.getElementById('startButton').click()");
+  await waitFor(() => page("state.status==='waiting'&&execution===null"));
+  await page("document.getElementById('humanMessage').value='我的人工正方观点';document.getElementById('submitHumanButton').click()"); await waitFor(() => page("state.status==='finished'&&execution===null"));
+  const human = (await invoke("get-debate", { debateId: 5 })).result.debate; assert.equal(human.messages.filter(message => message.role === "human-positive").length, 1);
+  assert.equal(replies.length, 0); assert.deepEqual(errors, []);
   const screenshotArg = process.argv.find(arg => arg.startsWith("--screenshot="));
   if (screenshotArg) { const image = await window.webContents.capturePage(); await fs.writeFile(screenshotArg.slice(13), image.toPNG()); }
   assert.deepEqual(errors, []);
-  console.log("WORKBENCH_ASSISTANT_SMOKE_OK", JSON.stringify({ turns: 5, tasks: actions.list(sessionId).length, streamRetry: broken, realPdf: true, permissionIsolation: true }));
+  console.log("WORKBENCH_ASSISTANT_SMOKE_OK", JSON.stringify({ turns: 6, tasks: actions.list(sessionId).length, streamRetry: broken, realPdf: true, permissionIsolation: true, debate: { threeModels: true, markdownSaved: true, resumeAfterReload: true, judgeRetry: true, cancellation: true, manualHuman: true } }));
 }
 app.whenReady().then(smoke).then(async () => { await assistant?.dispose(); await actions?.dispose(); unregister?.(); await views?.dispose(); await database?.closeAll(); await blobs?.dispose(); if (window && !window.isDestroyed()) window.destroy(); await fs.rm(root, { recursive: true, force: true }).catch(() => {}); app.exit(0); }).catch(error => { let message = String(error.stack || error); if (process.env.MIMO_API_KEY) message = message.replaceAll(process.env.MIMO_API_KEY, "[密钥已隐藏]"); console.error(message); app.exit(1); });

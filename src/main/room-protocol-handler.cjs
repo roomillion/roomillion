@@ -19,7 +19,7 @@ function createRoomProtocolHandler({ roomStore, resourcesRoot }) {
       if (!asset && relativePath === "app/bootstrap.mjs" && room.hostModules.includes("physics.rapier@1")) body = Buffer.from(applyCustomRuntimeCompatibility(body.toString("utf8"), room.hostModules));
       return new Response(body, { headers: {
         "Content-Type": asset?.contentType ?? MIME_TYPES[path.extname(filePath).toLowerCase()] ?? "application/octet-stream",
-        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
         "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin"
       } });
     } catch (error) {

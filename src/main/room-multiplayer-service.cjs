@@ -47,6 +47,7 @@ class RoomMultiplayerService {
     const addresses = [...new Set(Object.values(this.networkInterfaces()).flat().filter(entry => entry && !entry.internal && localAddress(entry.address)).map(entry => entry.address))];
     if (!addresses.length) throw new Error("请先连接可互通的局域网，再创建游戏");
     const host = new LanHost(room, name, maxPlayers);
+    host.ownerRoomId = room.runtimeId || room.id;
     this.sessions.set(owner, host);
     try { await host.start(addresses); return host.status(); }
     catch (error) { host.close(); if (this.sessions.get(owner) === host) this.sessions.delete(owner); throw error; }
@@ -57,6 +58,7 @@ class RoomMultiplayerService {
     const name = text(options.name, "电脑玩家");
     if (this.sessions.has(owner)) throw new Error("请先离开当前游戏再加入");
     const client = new LanClient(invitation, name);
+    client.ownerRoomId = room.runtimeId || room.id;
     this.sessions.set(owner, client);
     try { await client.connect(); return client.status(); }
     catch (error) { client.close(); if (this.sessions.get(owner) === client) this.sessions.delete(owner); throw error; }
@@ -76,7 +78,7 @@ class RoomMultiplayerService {
     return this.require(owner).read(timeoutMs);
   }
   leave(owner) { const client = this.sessions.get(owner); this.sessions.delete(owner); client?.close(); return true; }
-  closeRoom(roomId) { for (const [owner, client] of this.sessions) if (client.invitation.roomId === roomId) this.leave(owner); }
+  closeRoom(roomId) { for (const [owner, client] of this.sessions) if ((client.ownerRoomId || client.invitation.roomId) === roomId) this.leave(owner); }
   closeUnauthorized(roomId, grants) {
     for (const [owner, session] of this.sessions) if (session.invitation.roomId === roomId && !grants.includes(session instanceof LanHost ? "host" : "join")) this.leave(owner);
   }

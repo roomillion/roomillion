@@ -2,7 +2,7 @@
   "formatVersion": "0.1",
   "id": "cn.zhibian.example.document-workbench",
   "name": "文档浏览与转换",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "publisher": {
     "id": "cn.zhibian",
     "name": "千万间 Roomillion"
@@ -33,6 +33,434 @@
   ],
   "embeddedDependencies": [],
   "actions": [
+    {
+      "id": "list-documents",
+      "name": "查询文档库",
+      "description": "查询保存的本地文档与阅读位置，返回rows、total、nextOffset。关闭文档不删除副本。不会读取系统目录。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "默认all",
+            "enum": [
+              "all",
+              "open",
+              "closed"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "description": "按文件名搜索，最多200字"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "从0起的偏移"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "每次返回条数，默认20",
+            "maximum": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "list-received",
+      "name": "查询可打开文件",
+      "description": "查询管家传入或转换后尚未加入文档库的文件。返回rows、total、nextOffset；用open-document打开。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "从0起的偏移"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "返回条数，默认20",
+            "maximum": 50
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "list-artifacts",
+      "name": "查询文档制品",
+      "description": "列出本房间生成或接收的文件，不返回文件内容。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "open-document",
+      "name": "打开或接收文档",
+      "description": "提供documentId或artifactId其中一个。支持MD、DOCX、XLSX、XLS、PPTX、PDF。只接收本房间制品，验证后保存到文档库并显示；返回文档ID和元信息。重复接收同一制品不重复创建副本。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          },
+          "artifactId": {
+            "type": "string",
+            "description": "当前房间收到的文件制品ID"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "get-document",
+      "name": "读取文档信息",
+      "description": "返回格式、总页数、阅读位置、可转换格式；表格返回工作表目录（每次20张）。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          },
+          "sheetOffset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "工作表目录偏移，从0起"
+          }
+        },
+        "required": [
+          "documentId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "read-document",
+      "name": "读取文档文字",
+      "description": "MD/Word按字符分页；PDF/PPTX按页和字符分页。返回output、characters、nextOffset，以及总页数和nextPage。扫描页missingTextLayer=true，不会自动OCR。读取不切换当前阅读文档。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "PDF或PPTX页码，默认当前页"
+          },
+          "format": {
+            "type": "string",
+            "description": "默认markdown",
+            "enum": [
+              "markdown",
+              "text"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "从0起的字符偏移"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "每次读取字符数，默认8000",
+            "maximum": 16000
+          }
+        },
+        "required": [
+          "documentId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "read-sheet",
+      "name": "读取表格区域",
+      "description": "返回已保存的单元格显示值，不重算公式。行列偏移相对工作表已用区域；返回columns、rows、cellCharacters和后续行列偏移。每格预览160字，完整内容使用read-cell。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          },
+          "sheetIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "工作表索引，默认当前表"
+          },
+          "rowOffset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "行偏移",
+            "maximum": 2000000
+          },
+          "columnOffset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "列偏移",
+            "maximum": 20000
+          },
+          "rowLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "每次行数，默认20",
+            "maximum": 100
+          },
+          "columnLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "每次列数，默认10",
+            "maximum": 40
+          }
+        },
+        "required": [
+          "documentId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "read-cell",
+      "name": "读取完整单元格",
+      "description": "按实际单元格地址读取显示值或公式，支持长文字分页；不执行公式。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          },
+          "sheetIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "工作表索引，默认当前表"
+          },
+          "row": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "实际行号，从1起",
+            "maximum": 1048576
+          },
+          "column": {
+            "type": "string",
+            "description": "实际列号A到XFD"
+          },
+          "section": {
+            "type": "string",
+            "description": "默认value",
+            "enum": [
+              "value",
+              "formula"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "从0起的字符偏移"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "每次读取字符数，默认8000",
+            "maximum": 16000
+          }
+        },
+        "required": [
+          "documentId",
+          "row",
+          "column"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "find-text",
+      "name": "查找全文",
+      "description": "在文字、所有PDF页、幻灯片或所有工作表中查找字面文字。返回匹配位置与摘要、nextCursor；可传回cursor继续。不是正则表达式，不识别扫描图片。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          },
+          "query": {
+            "type": "string",
+            "description": "1到200字的查找内容"
+          },
+          "caseSensitive": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "每次匹配数，默认20",
+            "maximum": 30
+          },
+          "cursor": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "上一结果nextCursor.unit"
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "上一结果nextCursor.offset"
+              }
+            },
+            "required": [
+              "unit",
+              "offset"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "documentId",
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "navigate",
+      "name": "调整阅读位置",
+      "description": "打开指定文档并切换页、表格区域、PDF缩放、Word视图或文本编码。位置自动保存；表格切表后未指定的行列分组归零。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "PDF或幻灯片页码，从1起"
+          },
+          "sheetIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "工作表索引，从0起"
+          },
+          "rowPage": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "表格每100行为一组，从0起"
+          },
+          "columnPage": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "表格每40列为一组，从0起"
+          },
+          "zoom": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 2.5,
+            "description": "PDF缩放，1表示100%"
+          },
+          "fitWidth": {
+            "type": "boolean",
+            "description": "PDF是否适合宽度"
+          },
+          "wordView": {
+            "type": "string",
+            "description": "Word视图",
+            "enum": [
+              "reading",
+              "layout"
+            ]
+          },
+          "encoding": {
+            "type": "string",
+            "description": "Markdown或文本文件编码",
+            "enum": [
+              "utf-8",
+              "gb18030",
+              "utf-16le",
+              "utf-16be"
+            ]
+          },
+          "scrollProgress": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Markdown或Word阅读进度，0为开头，1为末尾"
+          }
+        },
+        "required": [
+          "documentId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "close-document",
+      "name": "关闭文档",
+      "description": "收起文档但保留本地副本和位置，可用open-document重新打开。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          }
+        },
+        "required": [
+          "documentId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "remove-document",
+      "name": "移除文档副本",
+      "description": "删除本房间文档副本和阅读位置，原始系统文件不受影响。操作不可撤销。",
+      "effect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          }
+        },
+        "required": [
+          "documentId"
+        ],
+        "additionalProperties": false
+      }
+    },
     {
       "id": "convert-markdown",
       "name": "转换 Markdown 文档",
@@ -69,14 +497,54 @@
       }
     },
     {
-      "id": "list-artifacts",
-      "name": "查询文档制品",
-      "description": "列出本房间生成或接收的文件，不返回文件内容。",
-      "effect": "read",
+      "id": "convert-document",
+      "name": "转换已保存文档",
+      "description": "将MD、Word、PDF相互转换；表格与PPTX只支持提取为MD。返回完整文件artifacts及转换警告。扫描PDF没有文字层时明确报错，不生成虚假文字；无需弹出系统保存框。",
+      "effect": "write",
       "inputSchema": {
         "type": "object",
-        "properties": {},
-        "required": [],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          },
+          "format": {
+            "type": "string",
+            "description": "目标格式",
+            "enum": [
+              "md",
+              "docx",
+              "pdf"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "可选输出文件名"
+          }
+        },
+        "required": [
+          "documentId",
+          "format"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "export-original",
+      "name": "发布原文件",
+      "description": "把文档库的完整原文件作为制品返回，供管家传给其他房间或导出；不重新转换。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文档库中已保存的文档ID，通过list-documents或open-document获取。"
+          }
+        },
+        "required": [
+          "documentId"
+        ],
         "additionalProperties": false
       }
     }

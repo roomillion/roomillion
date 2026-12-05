@@ -72,6 +72,14 @@ async function generateAi(prompt, options = {}) {
 }
 
 contextBridge.exposeInMainWorld("room", Object.freeze({
+  schedules: Object.freeze({
+    list: () => ipcRenderer.invoke("room:scheduleList"),
+    create: input => ipcRenderer.invoke("room:scheduleCreate", input),
+    update: (id, patch) => ipcRenderer.invoke("room:scheduleUpdate", id, patch),
+    remove: id => ipcRenderer.invoke("room:scheduleRemove", id),
+    runNow: id => ipcRenderer.invoke("room:scheduleRunNow", id),
+    cancel: id => ipcRenderer.invoke("room:scheduleCancel", id)
+  }),
   actions: Object.freeze({
     register: (id, handler) => {
       if (typeof id !== "string" || typeof handler !== "function") throw new TypeError("房间操作需要 ID 和处理函数");
@@ -187,7 +195,9 @@ contextBridge.exposeInMainWorld("room", Object.freeze({
     }
   }),
   credentials: Object.freeze({
-    list: () => ipcRenderer.invoke("room:credentialList")
+    list: () => ipcRenderer.invoke("room:credentialList"),
+    set: (input) => ipcRenderer.invoke("room:credentialSet", input),
+    remove: (alias) => ipcRenderer.invoke("room:credentialRemove", alias)
   }),
   multiplayer: Object.freeze({
     getStatus: () => ipcRenderer.invoke("room:multiplayerGetStatus"),
@@ -203,6 +213,7 @@ contextBridge.exposeInMainWorld("room", Object.freeze({
     open: (options) => ipcRenderer.invoke("room:networkOpen", options),
     read: (token, options = {}) => ipcRenderer.invoke("room:networkRead", token, options),
     close: (token) => ipcRenderer.invoke("room:networkClose", token),
+    cancel: (requestId) => ipcRenderer.invoke("room:networkCancel", requestId),
     onStatusChanged: (callback) => {
       if (typeof callback !== "function") throw new TypeError("联网状态监听器必须是函数");
       const listener = (_event, status) => callback(status);
@@ -220,6 +231,10 @@ contextBridge.exposeInMainWorld("room", Object.freeze({
     goForward: (tabId) => ipcRenderer.invoke("room:browserGoForward", tabId),
     reload: (tabId) => ipcRenderer.invoke("room:browserReload", tabId),
     stop: (tabId) => ipcRenderer.invoke("room:browserStop", tabId),
+    readPage: (tabId, options = {}) => ipcRenderer.invoke("room:browserReadPage", tabId, options),
+    followLink: (tabId, snapshotId, index) => ipcRenderer.invoke("room:browserFollowLink", tabId, snapshotId, index),
+    downloadLink: (tabId, snapshotId, index) => ipcRenderer.invoke("room:browserDownloadLink", tabId, snapshotId, index),
+    findInPage: (tabId, text, options = {}) => ipcRenderer.invoke("room:browserFindInPage", tabId, text, options),
     setViewport: (bounds) => ipcRenderer.invoke("room:browserSetViewport", bounds),
     clearData: (options = {}) => ipcRenderer.invoke("room:browserClearData", options),
     respondToPermission: (requestId, allowed) => ipcRenderer.invoke("room:browserRespondPermission", requestId, allowed),

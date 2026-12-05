@@ -82,15 +82,17 @@
       const text = document.createElement("span"); text.textContent = `${room.name} · ${room.actions.length ? `${room.actions.length} 个功能` : "可打开，暂未开放操作"}`; label.append(check, text); root.append(label);
     }
   }
-  byId("Button").onclick = async () => {
+  window.openAssistantSession = async id => {
     try {
       await hideRoomForModal();
       if (elements.generateDialog.open) elements.generateDialog.close();
-      if (!current) { const list = await api.list(); current = list.length ? await api.get(list[0].id) : await api.create(); }
+      if (id) { current = await api.get(id); lastMessages = ""; }
+      else if (!current) { const list = await api.list(); current = list.length ? await api.get(list[0].id) : await api.create(); }
       else current = await api.get(current.id);
       await sessions(); models(); await catalog(); render(); if (!dialog.open) dialog.showModal(); byId("Prompt").focus();
     } catch (error) { showToast(formatError(error)); await restoreActiveRoomAfterDialog(); }
   };
+  byId("Button").onclick = () => window.openAssistantSession();
   byId("Close").onclick = () => dialog.close();
   byId("AiSettings").onclick = async () => { dialog.close(); try { await showProviderDialog(); } catch (error) { showToast(formatError(error)); } };
   dialog.addEventListener("close", restoreActiveRoomAfterDialog);

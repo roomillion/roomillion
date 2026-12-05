@@ -1,0 +1,16 @@
+.schedulesModal { width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 40px); padding: 0; }
+.schedulePage { padding: 24px; overflow-y: auto; max-height: calc(100vh - 42px); box-sizing: border-box; }
+.scheduleToolbar, .scheduleDays { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+.scheduleGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.schedulePage label { display: flex; flex-direction: column; gap: 7px; margin: 10px 0; }
+.schedulePage input, .schedulePage textarea, .schedulePage select { min-width: 0; width: 100%; box-sizing: border-box; }
+.schedulePage .scheduleDays label, .schedulePage .scheduleEnabled { flex-direction: row; align-items: center; gap: 8px; }
+.schedulePage input[type=checkbox] { width: auto; }
+.schedulePage pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85em; }
+.scheduleEditor, .scheduleCard { border: 1px solid var(--line, #d5dfdc); border-radius: 16px; padding: 16px; margin: 14px 0; }
+.scheduleEditor summary { cursor: pointer; }
+.scheduleCard h3 { margin: 0 0 8px; }
+.scheduleCard p { margin: 7px 0; overflow-wrap: anywhere; }
+.scheduleHistory { padding: 10px 0; border-bottom: 1px solid var(--line, #d5dfdc); }
+.scheduleCard.paused { opacity: .85; }
+@media (max-width: 600px) { .schedulePage { padding: 16px; } .scheduleGrid { grid-template-columns: 1fr; gap: 0; } }

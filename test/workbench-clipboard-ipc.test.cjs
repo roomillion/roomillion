@@ -24,6 +24,9 @@ test("only workbench windows can copy bounded raw Agent message text", async () 
     roomStore: { dataRoot: process.cwd() }
   });
   const copy = handlers.get("workbench:copyText");
+  for (const name of ["workbench:openAnotherRoom", "workbench:renameRoomPage", "workbench:deleteRoomInstance"]) {
+    await assert.rejects(handlers.get(name)({ sender: { id: 2 } }, "some.room", "页面"), /只能由工作台/);
+  }
   await assert.rejects(copy({ sender: { id: 2 } }, "private"), /只能由工作台/);
   await assert.rejects(copy({ sender: { id: 1 } }, { content: "wrong" }), /复制内容无效/);
   await assert.rejects(copy({ sender: { id: 1 } }, "x".repeat(2_000_001)), /复制内容无效/);

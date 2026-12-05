@@ -9,7 +9,7 @@
 - `src/renderer/` — workbench UI: plain JS/HTML/CSS (`app.js`, `index.html`, `styles.css`).
 - `test/` — `node:test` suites, one `<topic>.test.cjs` per service.
 - `docs/` — local-only design and acceptance records, excluded from the public repository. Consult relevant local notes when available; public code and tests must remain understandable without them.
-- `examples/` — sources for the eight public example rooms; packed into `resources/examples/*.room` by build scripts.
+- `examples/` — sources for the nine public example rooms; packed into `resources/examples/*.room` by build scripts.
 - `resources/` — mostly generated (`resources/examples/*.room`, `resources/room-modules/`, `resources/compliance/`); `resources/toolchains/mingit` is committed. Do not hand-edit generated output.
 - `build/` — electron-builder configs (portable, portable-folder, installer, linux); `build/generated/` is generated.
 - `scripts/` — build/smoke/version scripts (`.cjs` + PowerShell for splash/pilot kit; `scripts/linux/` shell for Linux builds).
@@ -50,7 +50,7 @@ CI (`.github/workflows/test.yml`): `npm ci` → `npm run build:resources` → `n
 
 - `npm test` and `npm start` need `npm run build:resources` first — several tests read generated `resources/`.
 - Version discipline: `npm run release:portable` bumps the version; same-version rebuilds use `build:portable`. Never hand-add suffixes like "fixed" or dates to artifact names; artifacts use standard `release/Roomillion-<version>-...` names.
-- Only the eight public example rooms (`examples/`) may be committed; new public examples must update the catalog, packaging list (`package.json` `extraResources`), and regression tests. Unpublished examples, user data, and `.room` packages must not enter the repo.
+- Only the nine public example rooms (`examples/`) may be committed; new public examples must update the catalog, packaging list (`package.json` `extraResources`), and regression tests. Unpublished examples, user data, and `.room` packages must not enter the repo.
 - Third-party deps: keep exact pinned versions; adding/changing one requires its license registration (catalog metadata / `scripts/third-party-licenses.cjs` / `resources/compliance/`, see LICENSE-REVIEW.md). Code is Apache-2.0; don't relicense third-party material.
 - Windows artifacts are unsigned; the Linux Git toolchain must be provided via `resources/toolchains`, never system Git. macOS is not buildable yet (runtime supports only win32-x64 / linux-x64).
 

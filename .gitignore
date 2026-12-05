@@ -65,3 +65,4 @@ resources/examples/*.room
 /room-import-location.json
 /directory-grants.json
 /room-storage-location.json
+/room-instances.json

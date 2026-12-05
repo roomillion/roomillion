@@ -8,6 +8,10 @@ let settingsDialogOpening = false;
 
 const state = {
   rooms: [],
+  roomInstances: [],
+  roomOrder: [],
+  orderedRooms: [],
+  draggingRoomId: null,
   tabs: [],
   detachedRoomIds: new Set(),
   activeRoomId: null,
@@ -120,6 +124,7 @@ const elements = {
   importPackageDetails: document.getElementById("importPackageDetails"),
   importStatus: document.getElementById("importStatus"),
   confirmImportButton: document.getElementById("confirmImportButton"),
+  allowAllImportButton: document.getElementById("allowAllImportButton"),
   exportDialog: document.getElementById("exportDialog"),
   exportRoomTitle: document.getElementById("exportRoomTitle"),
   exportForm: document.getElementById("exportForm"),
@@ -235,6 +240,7 @@ const elements = {
   networkPolicySummary: document.getElementById("networkPolicySummary"),
   networkDot: document.getElementById("networkDot"),
   networkSummary: document.getElementById("networkSummaryInline"),
+  networkSummaryNav: document.getElementById("networkSummaryNav"),
   networkStatus: document.getElementById("networkStatus"),
   saveNetworkButton: document.getElementById("saveNetworkButton"),
   credentialAlias: document.getElementById("credentialAlias"),
@@ -310,6 +316,8 @@ const MAX_AGENT_IMAGES = Infinity;
 const MAX_AGENT_IMAGE_BYTES = Infinity;
 const SIDEBAR_STORAGE_KEY = "zhibian.sidebar.state.v1";
 const SIDEBAR_STATES = ["full", "compact", "hidden"];
+const ROOM_ORDER_STORAGE_KEY = "zhibian.sidebar.roomOrder.v1";
+const ROOM_ORDER_DRAG_TYPE = "application/x-zhibian-room-order";
 const THEME_STORAGE_KEY = "zhibian.appearance.theme.v1";
 const THEME_CHANNEL_NAME = "roomillion-appearance";
 const DEFAULT_WORKBENCH_THEME = "forest-light";
@@ -680,6 +688,52 @@ function readStoredSidebarState() {
   }
 }
 
+function readStoredRoomOrder() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(ROOM_ORDER_STORAGE_KEY) || "[]");
+    if (!Array.isArray(stored) || stored.some((id) => typeof id !== "string")) return [];
+    return [...new Set(stored)];
+  } catch {
+    return [];
+  }
+}
+
+function persistRoomOrder(order) {
+  try {
+    localStorage.setItem(ROOM_ORDER_STORAGE_KEY, JSON.stringify(order));
+  } catch {}
+}
+
+function orderedRooms() {
+  const ordered = WorkbenchPresentation.orderRooms(state.rooms, state.roomOrder);
+  state.orderedRooms = ordered;
+  return ordered;
+}
+
+function setRoomDropIndicator(targetRow, position) {
+  for (const row of elements.roomList.querySelectorAll(".roomItemRow")) {
+    row.classList.toggle("drop-above", row === targetRow && position === "before");
+    row.classList.toggle("drop-below", row === targetRow && position === "after");
+  }
+}
+
+function roomDragContext(event) {
+  const row = event.target.closest?.(".roomItemRow");
+  if (!row?.dataset.roomId) return null;
+  const rect = row.getBoundingClientRect();
+  return { row, roomId: row.dataset.roomId, after: event.clientY > rect.top + rect.height / 2 };
+}
+
+function reorderSidebarRooms(dragId, targetId, position) {
+  const ids = state.orderedRooms.map((room) => room.id).filter((id) => id !== dragId);
+  const targetIndex = ids.indexOf(targetId);
+  if (targetIndex < 0) return;
+  ids.splice(position === "after" ? targetIndex + 1 : targetIndex, 0, dragId);
+  state.roomOrder = ids;
+  persistRoomOrder(ids);
+  renderRooms();
+}
+
 function applySidebarState(nextState, { persist = true, announce = false } = {}) {
   const normalized = SIDEBAR_STATES.includes(nextState) ? nextState : "full";
   const presentation = SIDEBAR_PRESENTATION[normalized];
@@ -708,7 +762,48 @@ function cycleSidebarState() {
 }
 
 function roomById(roomId) {
-  return state.rooms.find((room) => room.id === roomId) ?? null;
+  const room = state.rooms.find(room => room.id === roomId) || state.roomInstances.find(room => room.id === roomId);
+  if (!room?.sourceRoomId) return room || null;
+  const source = state.rooms.find(item => item.id === room.sourceRoomId);
+  return source ? { ...source, ...room, version: source.version, permissions: source.permissions, grantedPermissions: source.grantedPermissions } : null;
+}
+
+function applyRoomPages(payload) {
+  state.rooms = payload.rooms;
+  state.roomInstances = payload.instances;
+  state.tabs = state.tabs.filter(id => roomById(id));
+  state.detachedRoomIds = new Set([...state.detachedRoomIds].filter(id => roomById(id)));
+  if (state.activeRoomId && !roomById(state.activeRoomId)) { state.activeRoomId = null; state.activeSurface = "home"; }
+  renderRooms(); renderTabs();
+  if (state.activeSurface === "room" && !state.activeRoomId) {
+    const next = state.tabs.find(id => !state.detachedRoomIds.has(id));
+    (next ? openRoom(next) : openHome()).catch(error => showToast(formatError(error)));
+  }
+}
+
+async function openAnotherRoom(roomId = state.activeRoomId) {
+  if (!roomId) return;
+  const room = await window.workbench.openAnotherRoom(roomId);
+  if (!state.roomInstances.some(item => item.id === room.id)) state.roomInstances.push(room);
+  await openRoom(room.id);
+  showToast(`已打开“${room.pageName}”，内容单独保存`);
+}
+
+let renamingRoomPage = null;
+async function createRoomShortcut(roomId) {
+  const result = await window.workbench.createRoomShortcut(roomId);
+  showToast(result?.shortcutPath ? `桌面快捷方式已创建：${result.shortcutPath}` : "桌面快捷方式已创建");
+  return result;
+}
+
+async function renameRoomPage(roomId = state.activeRoomId) {
+  const room = roomById(roomId);
+  if (!room) return;
+  await window.workbench.hideRoom();
+  renamingRoomPage = roomId;
+  document.getElementById("roomPageNameInput").value = room.pageName || room.name;
+  document.getElementById("roomPageNameDialog").showModal();
+  document.getElementById("roomPageNameInput").select();
 }
 
 function isAiModifiable(room) {
@@ -922,6 +1017,7 @@ function renderRooms() {
   elements.homeRoomCount.textContent = String(state.rooms.length);
   elements.roomList.replaceChildren();
   renderHomeRooms();
+  const rooms = orderedRooms();
   if (!state.rooms.length) {
     const empty = document.createElement("div");
     empty.className = "emptyRooms";
@@ -929,12 +1025,14 @@ function renderRooms() {
     elements.roomList.appendChild(empty);
     return;
   }
-  for (const room of state.rooms) {
+  for (const room of rooms) {
     const row = document.createElement("div");
     row.className = "roomItemRow";
+    row.dataset.roomId = room.id;
     const button = document.createElement("button");
     button.className = `roomItem${state.activeRoomId === room.id ? " active" : ""}`;
     button.title = room.name;
+    button.draggable = true;
     const icon = document.createElement("span");
     icon.className = "roomIcon";
     renderRoomIcon(icon, room);
@@ -948,8 +1046,31 @@ function renderRooms() {
     button.append(icon, text);
     button.addEventListener("click", () => openRoom(room.id));
     button.addEventListener("contextmenu", (event) => showRoomContextMenu(event, room.id, row));
+    button.addEventListener("dragstart", (event) => {
+      state.draggingRoomId = room.id;
+      button.classList.add("dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData(ROOM_ORDER_DRAG_TYPE, room.id);
+    });
+    button.addEventListener("dragend", () => {
+      state.draggingRoomId = null;
+      button.classList.remove("dragging");
+      setRoomDropIndicator(null);
+    });
     row.append(button);
     elements.roomList.appendChild(row);
+    const instances = state.roomInstances.filter(item => item.sourceRoomId === room.id);
+    if (instances.length) version.textContent += ` · ${instances.length + 1} 份`;
+    for (const instance of instances) {
+      const copy = document.createElement("button");
+      copy.className = `roomInstanceItem${state.activeRoomId === instance.id ? " active" : ""}`;
+      copy.dataset.roomInstanceId = instance.id;
+      copy.textContent = instance.pageName;
+      copy.title = `${state.tabs.includes(instance.id) ? "已打开" : "已保存"} · 内容独立，右键可重命名或删除`;
+      copy.addEventListener("click", () => openRoom(instance.id));
+      copy.addEventListener("contextmenu", event => showRoomContextMenu(event, instance.id, copy));
+      elements.roomList.append(copy);
+    }
   }
 }
 
@@ -973,7 +1094,7 @@ function renderHomeRooms() {
     elements.installedRoomsGrid.appendChild(empty);
     return;
   }
-  for (const room of state.rooms) {
+  for (const room of orderedRooms()) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = `installedRoomCard${state.activeSurface === "room" && state.activeRoomId === room.id ? " active" : ""}`;
@@ -1012,6 +1133,9 @@ function showRoomContextMenu(event, roomId, anchor) {
   event.preventDefault();
   event.stopPropagation();
   state.contextRoomId = roomId;
+  const instance = Boolean(roomById(roomId)?.sourceRoomId);
+  elements.roomContextMenu.querySelector('[data-room-context-action="uninstall"]').hidden = instance;
+  elements.roomContextMenu.querySelector('[data-room-context-action="delete-instance"]').hidden = !instance;
   elements.roomContextMenu.hidden = false;
   elements.roomContextMenu.style.left = "0px";
   elements.roomContextMenu.style.top = "0px";
@@ -1112,7 +1236,7 @@ function renderTabOverview() {
     if (!room) continue;
     entries.push({
       key: roomId,
-      label: room.name,
+      label: room.pageName || room.name,
       detail: `v${room.version}`,
       icon: room.name.slice(0, 1),
       room,
@@ -1259,7 +1383,8 @@ function renderTabs() {
     renderRoomIcon(roomIcon, room);
     const label = document.createElement("span");
     label.className = "tabLabel";
-    label.textContent = room.name;
+    label.textContent = room.pageName || room.name;
+    label.addEventListener("dblclick", event => { event.stopPropagation(); renameRoomPage(roomId).catch(error => showToast(formatError(error))); });
     const windowButton = document.createElement("button");
     windowButton.type = "button";
     windowButton.className = "tabWindow";
@@ -1308,7 +1433,7 @@ function renderTabs() {
   elements.backupButton.disabled = !hasActiveRoom;
   elements.restoreButton.disabled = !hasActiveRoom;
   elements.exportButton.disabled = !hasActiveRoom;
-  elements.uninstallButton.disabled = !hasActiveRoom;
+  elements.uninstallButton.disabled = !hasActiveRoom || Boolean(roomById(state.activeRoomId)?.sourceRoomId);
   elements.headerMoreButton.disabled = !hasActiveRoom;
   if (!hasActiveRoom) {
     hideHeaderMoreMenu();
@@ -1316,7 +1441,7 @@ function renderTabs() {
   }
   elements.welcome.hidden = state.activeSurface !== "home";
   document.getElementById("roomStandby").hidden = state.activeSurface !== "room";
-  document.getElementById("roomStandbyName").textContent = roomById(state.activeRoomId)?.name || "房间";
+  document.getElementById("roomStandbyName").textContent = roomById(state.activeRoomId)?.pageName || roomById(state.activeRoomId)?.name || "房间";
   renderTabOverview();
   requestAnimationFrame(() => {
     elements.tabs.scrollLeft = previousScrollLeft;
@@ -2091,6 +2216,7 @@ function renderNetworkPolicy() {
   elements.roomNetworkEnabled.checked = enabled;
   elements.networkDot.classList.toggle("online", enabled);
   elements.networkSummary.textContent = enabled ? "房间与开发 Agent 可联网" : "联网已关闭";
+  elements.networkSummaryNav.textContent = enabled ? "联网已开启" : "联网已关闭";
   updateSettingsSummary();
   elements.networkPolicySummary.classList.toggle("enabled", enabled);
   const title = elements.networkPolicySummary.querySelector("strong");
@@ -2246,6 +2372,15 @@ async function detachRoom(roomId, { fromDrag = false } = {}) {
   return result;
 }
 
+async function openShortcutRoom(roomId) {
+  try {
+    await openRoom(roomId);
+    await detachRoom(roomId);
+  } catch (error) {
+    showToast(`无法以独立窗口打开房间：${error?.message || error}`, true);
+  }
+}
+
 async function dockRoom(roomId) {
   const result = await window.workbench.dockRoom(roomId);
   if (result.mode !== "attached") return result;
@@ -2271,6 +2406,7 @@ function applyRoomWindowState(payload) {
     state.activeRoomId = payload.roomId;
     state.activeSurface = "room";
   } else if (payload.mode === "closed") {
+    state.tabs = state.tabs.filter(id => id !== payload.roomId);
     state.detachedRoomIds.delete(payload.roomId);
     if (state.activeRoomId === payload.roomId) state.activeRoomId = null;
   }
@@ -2280,10 +2416,11 @@ function applyRoomWindowState(payload) {
 }
 
 async function closeTab(roomId) {
-  await window.workbench.closeRoom(roomId);
+  const wasActive = state.activeRoomId === roomId;
   const index = state.tabs.indexOf(roomId);
+  await window.workbench.closeRoom(roomId);
   state.tabs = state.tabs.filter((id) => id !== roomId);
-  if (state.activeRoomId === roomId) {
+  if (wasActive) {
     state.activeRoomId = null;
     const next = state.tabs[Math.min(index, state.tabs.length - 1)];
     if (next) await openRoom(next);
@@ -2444,6 +2581,7 @@ function renderImportInspection(inspection) {
   );
   elements.confirmImportButton.textContent = notices.button;
   elements.confirmImportButton.disabled = false;
+  elements.allowAllImportButton.disabled = false;
   elements.importDialog.showModal();
 }
 
@@ -2517,8 +2655,14 @@ async function cancelPendingImport() {
 
 async function confirmImport(event) {
   event.preventDefault();
-  if (!state.pendingImport) return;
+  if (!state.pendingImport || elements.confirmImportButton.disabled) return;
+  if (event.submitter === elements.allowAllImportButton) {
+    for (const checkbox of elements.importPermissions.querySelectorAll("input[data-permission-key]")) {
+      checkbox.checked = true;
+    }
+  }
   elements.confirmImportButton.disabled = true;
+  elements.allowAllImportButton.disabled = true;
   setInlineStatus(elements.importStatus, "正在原子安装房间并保存权限……", false);
   try {
     const room = await window.workbench.confirmImport(
@@ -2536,6 +2680,7 @@ async function confirmImport(event) {
   } catch (error) {
     setInlineStatus(elements.importStatus, formatError(error), true);
     elements.confirmImportButton.disabled = false;
+    elements.allowAllImportButton.disabled = false;
   }
 }
 
@@ -2584,7 +2729,7 @@ async function showDetailsDialog() {
     await renderDetailsAiModel(result.room);
     renderRoomHistory(history);
     await renderDataRecoveryPoints(result.room.id);
-    setInlineStatus(elements.detailsStatus, "权限由工作台在每次能力调用时检查。", false);
+    setInlineStatus(elements.detailsStatus, result.room.sourceRoomId ? "权限与原房间共用；本页内容单独保存。权限更改会应用到这个房间的所有页面。" : "权限由工作台在每次能力调用时检查。", false);
     elements.savePermissionsButton.disabled = false;
     elements.detailsDialog.showModal();
   } catch (error) {
@@ -2625,7 +2770,7 @@ async function saveDetailsAiModel() {
   elements.detailsSaveAiModelButton.disabled = true;
   try {
     await window.workbench.selectRoomAiModel(state.detailsRoomId, elements.detailsAiModelSelect.value);
-    const room = state.rooms.find((item) => item.id === state.detailsRoomId);
+    const room = roomById(state.detailsRoomId);
     if (room) await renderDetailsAiModel(room);
     showToast("房间 AI 模型已保存");
   } catch (error) {
@@ -2781,7 +2926,7 @@ async function showExportDialog(roomId = state.activeRoomId) {
   if (!room) return;
   await hideRoomForModal();
   state.exportRoomId = roomId;
-  elements.exportRoomTitle.textContent = `导出房间 · ${room.name}`;
+  elements.exportRoomTitle.textContent = `导出房间 · ${room.pageName || room.name}`;
   elements.exportForm.reset();
   const allowAiModifyInput = elements.exportForm.elements.allowAiModify;
   const canOfferAiModification = isAiModifiable(room);
@@ -4039,12 +4184,17 @@ async function showModifyDialog() {
     showToast("该房间未开放 AI 修改：仅支持本机生成的房间，或分享时发布者允许修改的房间");
     return;
   }
+  const sourceId = room.sourceRoomId || room.id;
+  if (state.tabs.some(id => roomById(id)?.sourceRoomId === sourceId)) {
+    showToast("修改程序会用于所有页面，请先关闭这个房间的多开页面；已保存内容会保留");
+    return;
+  }
   if (!state.provider) {
     showToast("请先配置 AI Provider");
     await showProviderDialog();
     return;
   }
-  await showGenerateDialog(room.id);
+  await showGenerateDialog(sourceId);
 }
 
 async function modifyRoom(event) {
@@ -4083,6 +4233,7 @@ function restoreActiveRoomAfterDialog() {
 async function initialize() {
   const initial = await window.workbench.getState();
   state.rooms = initial.rooms;
+  state.roomInstances = initial.roomInstances || [];
   state.provider = initial.provider;
   state.aiProfiles = initial.aiProfiles || (initial.provider ? [initial.provider] : []);
   state.aiUtilityProfiles = initial.aiUtilityProfiles || {};
@@ -4118,12 +4269,14 @@ async function initialize() {
   renderNetworkPolicy();
   window.workbench.onRoomsChanged((rooms) => {
     state.rooms = rooms;
-    state.tabs = state.tabs.filter((roomId) => rooms.some((room) => room.id === roomId));
-    state.detachedRoomIds = new Set([...state.detachedRoomIds].filter((roomId) => rooms.some((room) => room.id === roomId)));
-    if (state.activeRoomId && !rooms.some((room) => room.id === state.activeRoomId)) state.activeRoomId = null;
+    state.roomInstances = state.roomInstances.filter(item => rooms.some(room => room.id === item.sourceRoomId));
+    state.tabs = state.tabs.filter(roomId => roomById(roomId));
+    state.detachedRoomIds = new Set([...state.detachedRoomIds].filter(roomId => roomById(roomId)));
+    if (state.activeRoomId && !roomById(state.activeRoomId)) state.activeRoomId = null;
     renderRooms();
     renderTabs();
   });
+  window.workbench.onRoomInstancesChanged(applyRoomPages);
   window.workbench.onRoomWindowState(applyRoomWindowState);
   window.workbench.onRoomAgentEvent(applyRoomAgentEvent);
   window.workbench.onAgentWindowState(applyAgentWindowState);
@@ -4145,6 +4298,9 @@ async function initialize() {
     window.workbench.onRoomImportRequested(openAssociatedRoom);
     const pendingRoomImports = await window.workbench.takePendingRoomImports();
     if (pendingRoomImports[0]) await openAssociatedRoom(pendingRoomImports[0]);
+    window.workbench.onRoomShortcutRequested(openShortcutRoom);
+    const pendingOpenRoomRequests = await window.workbench.takePendingOpenRoomRequests();
+    for (const roomId of pendingOpenRoomRequests) await openShortcutRoom(roomId);
   }
 
   new ResizeObserver(() => {
@@ -4257,6 +4413,21 @@ elements.detachButton.addEventListener("click", () => {
   else if (state.activeRoomId) detachRoom(state.activeRoomId).catch((error) => showToast(formatError(error)));
 });
 document.getElementById("exampleButton").addEventListener("click", showExamplesDialog);
+document.getElementById("openAnotherRoomButton").addEventListener("click", () => openAnotherRoom().catch(error => showToast(formatError(error))));
+document.getElementById("renameRoomPageButton").addEventListener("click", () => renameRoomPage().catch(error => showToast(formatError(error))));
+document.getElementById("roomPageNameCancel").addEventListener("click", () => document.getElementById("roomPageNameDialog").close());
+document.getElementById("roomPageNameForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    await window.workbench.renameRoomPage(renamingRoomPage, document.getElementById("roomPageNameInput").value);
+    document.getElementById("roomPageNameDialog").close();
+  } catch (error) { showToast(formatError(error)); }
+});
+document.getElementById("roomPageNameDialog").addEventListener("close", () => {
+  if (document.getElementById("roomPageNameDialog").open) return;
+  renamingRoomPage = null;
+  if (state.activeSurface === "room" && state.activeRoomId) openRoom(state.activeRoomId).catch(error => showToast(formatError(error)));
+});
 document.getElementById("exampleUpdateNotice").addEventListener("click", showExamplesDialog);
 document.getElementById("welcomeExample").addEventListener("click", showExamplesDialog);
 elements.detailsButton.addEventListener("click", showDetailsDialog);
@@ -4657,6 +4828,10 @@ elements.roomContextMenu.addEventListener("click", (event) => {
   const roomId = state.contextRoomId;
   hideRoomContextMenu();
   if (action === "export" && roomId) showExportDialog(roomId).catch((error) => showToast(formatError(error)));
+  if (action === "another" && roomId) openAnotherRoom(roomId).catch(error => showToast(formatError(error)));
+  if (action === "rename" && roomId) renameRoomPage(roomId).catch(error => showToast(formatError(error)));
+  if (action === "shortcut" && roomId) createRoomShortcut(roomId).catch(error => showToast(formatError(error), true));
+  if (action === "delete-instance" && roomId) window.workbench.deleteRoomInstance(roomId).catch(error => showToast(formatError(error)));
   if (action === "uninstall" && roomId) uninstallRoom(roomId);
 });
 document.addEventListener("pointerdown", (event) => {
@@ -4679,6 +4854,35 @@ window.addEventListener("resize", () => {
   updateTabOverflow();
 });
 elements.roomList.addEventListener("scroll", hideRoomContextMenu);
+elements.roomList.addEventListener("dragover", (event) => {
+  if (![...event.dataTransfer.types].includes(ROOM_ORDER_DRAG_TYPE)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "move";
+  const context = roomDragContext(event);
+  if (!context || context.roomId === state.draggingRoomId) {
+    setRoomDropIndicator(null);
+    return;
+  }
+  setRoomDropIndicator(context.row, context.after ? "after" : "before");
+});
+elements.roomList.addEventListener("dragleave", (event) => {
+  if (!event.relatedTarget || !elements.roomList.contains(event.relatedTarget)) setRoomDropIndicator(null);
+});
+elements.roomList.addEventListener("drop", (event) => {
+  if (![...event.dataTransfer.types].includes(ROOM_ORDER_DRAG_TYPE)) return;
+  event.preventDefault();
+  setRoomDropIndicator(null);
+  const dragId = event.dataTransfer.getData(ROOM_ORDER_DRAG_TYPE) || state.draggingRoomId;
+  const context = roomDragContext(event);
+  if (!dragId || !context || context.roomId === dragId) return;
+  reorderSidebarRooms(dragId, context.roomId, context.after ? "after" : "before");
+});
+window.addEventListener("storage", (event) => {
+  if (event.key === ROOM_ORDER_STORAGE_KEY) {
+    state.roomOrder = readStoredRoomOrder();
+    renderRooms();
+  }
+});
 
 for (const button of document.querySelectorAll("[data-close]")) {
   button.addEventListener("click", () => document.getElementById(button.dataset.close).close());
@@ -4688,6 +4892,8 @@ elements.providerDialog.addEventListener("close", () => {
   restoreActiveRoomAfterDialog();
 });
 elements.aiUtilityDialog.addEventListener("close", () => {
+  // Ignore a queued close event if the same dialog has already reopened.
+  if (elements.aiUtilityDialog.open) return;
   state.editingAiUtilityKind = null;
   state.editingAiUtilityProfileId = null;
   state.creatingAiUtilityProfile = false;
@@ -4763,4 +4969,5 @@ applyWorkbenchFontSize(savedFontSize, { persist: false });
 setInterval(() => { if (state.agentSession?.runs?.some((run) => run.status === "working") && elements.generateDialog.open) renderAgentUsage(state.agentSession); }, 1000);
 applyWorkbenchTheme(readStoredTheme(), { persist: false, broadcast: false });
 applySidebarState(readStoredSidebarState(), { persist: false });
+state.roomOrder = readStoredRoomOrder();
 initialize().catch((error) => showToast(formatError(error)));

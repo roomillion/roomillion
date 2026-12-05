@@ -40,6 +40,7 @@ test("AI capability directory matches the exposed Room SDK and registered IPC ca
   const ipc = await fsp.readFile(path.join(__dirname, "../src/main/ipc.cjs"), "utf8");
   const invoked = [...preload.matchAll(/ipcRenderer\.invoke\("(room:[^"`]+)"/g)].map((match) => match[1]);
   const handled = new Set([...ipc.matchAll(/handle\("(room:[^"`]+)"/g)].map((match) => match[1]));
+  for (const match of ipc.matchAll(/handle\(`\$\{prefix\}:(schedule\w+)`/g)) handled.add(`room:${match[1]}`);
   assert.deepEqual(invoked.filter((channel) => !handled.has(channel)), []);
   assert.match(result.policies.aiRuntime.batchResult, /text,model,profileId,usage/);
 });

@@ -8,6 +8,13 @@ async function main() {
   const assistant=path.join(output,"../assistant");await fs.mkdir(assistant,{recursive:true});
   await esbuild.build({entryPoints:[path.join(source,"assistant.js")],outfile:path.join(assistant,"assistant.js"),bundle:true,platform:"browser",format:"iife",target:"chrome89",legalComments:"eof",minify:true});
   await fs.copyFile(path.join(source,"assistant.html"),path.join(assistant,"index.html"));await fs.copyFile(path.join(source,"assistant.css"),path.join(assistant,"assistant.css"));
+  const schedules=path.join(output,"../schedules");await fs.mkdir(schedules,{recursive:true});
+  await esbuild.build({entryPoints:[path.join(source,"schedules.js")],outfile:path.join(schedules,"schedules.js"),bundle:true,platform:"browser",format:"iife",target:"chrome89",legalComments:"eof",minify:true});
+  const desktopHtml=await fs.readFile(path.join(root,"src/renderer/index.html"),"utf8");
+  const fragment=desktopHtml.match(/<dialog id="schedulesDialog"[\s\S]*?<\/dialog>/)?.[0];if(!fragment)throw Error("缺少共用定时任务界面");
+  await fs.writeFile(path.join(schedules,"index.html"),'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="schedules.css"></head><body>'+fragment.replace(/<dialog[^>]+>/,'<main id="schedulesDialog">').replace('</dialog>','</main>')+'<script src="schedules.js"></script></body></html>');
+  await fs.copyFile(path.join(root,"src/renderer/schedules.css"),path.join(schedules,"schedules.css"));
+  await fs.writeFile(path.join(schedules,"base.css"),'*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f5f8f6;color:#173c31;font:16px system-ui,sans-serif}input,select,textarea,button{font:inherit;border:1px solid #cbd9d2;border-radius:10px;padding:11px;background:#fff;color:inherit}button{cursor:pointer}button:disabled{opacity:.5}.primaryButton{background:#285e4c;color:white}.modalHeader{display:flex;justify-content:space-between;align-items:center}.modalHeader h2{margin:0}.eyebrow,.modalIntro{color:#577268;font-size:14px}.eyebrow{margin:0 0 5px}.closeButton{font-size:22px}.inlineStatus{white-space:pre-wrap}');
   const {WorkbenchAssistantService}=require("../src/main/workbench-assistant-service.cjs");
   const tools=new WorkbenchAssistantService({roomStore:{dataRoot:""},actions:{}}).tools({}).map(({name,description,parameters})=>({name,description,parameters}));
   await fs.writeFile(path.join(assistant,"tools.json"),JSON.stringify(tools));

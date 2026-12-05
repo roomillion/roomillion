@@ -36,11 +36,19 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
     private val dbWorker = Executors.newSingleThreadExecutor()
     private val fileWorker = Executors.newSingleThreadExecutor()
     private val lanWorker = Executors.newFixedThreadPool(3)
+    private val networkWorker = Executors.newFixedThreadPool(4)
+    private val roomNetwork = RoomNetworkBroker(activity, room, grants)
+    private val roomCredentials = RoomCredentialStore(activity)
+    private val roomLocation = RoomLocationBroker(room, grants,
+        { !closed && !suspendedForBackground && activity.isForegroundRoom(this) },
+        { reply -> activity.requestRoomLocation(this, reply) }, AndroidRoomLocationProvider(activity))
+    private var microphoneRequest: android.webkit.PermissionRequest? = null
+    private var suspendedForBackground = false
     private var lan: RoomLanSession? = null
     private val binaryFiles = BinaryFileBroker(File(activity.cacheDir, "room-binary-${UUID.randomUUID()}"))
     private val aiMediaFiles = BinaryFileBroker(File(activity.cacheDir, "room-ai-media-${UUID.randomUUID()}"))
     private val aiMediaTokens = mutableSetOf<String>()
-    private val activeAiRequests = mutableSetOf<AiRequestCancellation>()
+    private val activeAiRequests = RoomAiRequests()
     private val blobStore = RoomBlobStore(room.data)
     private val documents = RoomPdfDocumentService(File(activity.cacheDir, "room-pdf-${room.id.hashCode()}"), blobStore)
     private var openedDatabase: android.database.sqlite.SQLiteDatabase? = null
@@ -57,13 +65,30 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
         require(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) { "系统 WebView 缺少安全消息桥能力" }
         webView = WebView(activity)
         configureWebView()
-        if(test!=null)webView.webChromeClient=object:android.webkit.WebChromeClient(){
+        webView.webChromeClient=object:android.webkit.WebChromeClient(){
+            override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                val uri = request.origin
+                val allowed = test == null && !closed && !suspendedForBackground && activity.isForegroundRoom(this@RoomRuntime) &&
+                    uri.scheme == "https" && uri.host == host && uri.port == -1 && grants.microphone &&
+                    room.manifest.optJSONObject("permissions")?.optJSONArray("media")?.let { (0 until it.length()).any { i -> it.optString(i) == "microphone" } } == true &&
+                    request.resources.toSet() == setOf(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                if (!allowed) { request.deny(); return }
+                microphoneRequest?.deny(); microphoneRequest = request
+                activity.requestRoomMicrophone(this@RoomRuntime) { granted ->
+                    if (microphoneRequest !== request) return@requestRoomMicrophone
+                    microphoneRequest = null
+                    if (granted && !closed && !suspendedForBackground && activity.isForegroundRoom(this@RoomRuntime)) request.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else request.deny()
+                }
+            }
+            override fun onPermissionRequestCanceled(request: android.webkit.PermissionRequest) {
+                if (microphoneRequest === request) { microphoneRequest = null; activity.cancelRoomMicrophone(this@RoomRuntime) }
+            }
             override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
                 val text=message.message()
                 // Old Android 12 Chromium ignores this newer CSP token and emits
                 // an ERROR-level compatibility notice. It is not a room exception.
                 val oldWasmNotice=text.startsWith("The source list for the Content Security Policy directive 'script-src' contains an invalid source:") && text.contains("'wasm-unsafe-eval'") && text.endsWith("It will be ignored.")
-                if(message.messageLevel()==android.webkit.ConsoleMessage.MessageLevel.ERROR && !oldWasmNotice)test.errors.add(text.take(500))
+                if(test != null && message.messageLevel()==android.webkit.ConsoleMessage.MessageLevel.ERROR && !oldWasmNotice)test.errors.add(text.take(500))
                 return true
             }
         }
@@ -87,7 +112,11 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
                 return uri.scheme != "https" || uri.host != host || !uri.path.orEmpty().startsWith("/room/")
             }
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                roomLocation.cancel(); activity.cancelRoomLocation(this@RoomRuntime)
+                activeAiRequests.cancelAll()
                 actionHost?.invalidate(this@RoomRuntime)
+                roomNetwork.cancelAll()
+                if (suspendedForBackground && url == "about:blank") return
                 if (!url.startsWith("$origin/room/")) view.stopLoading()
             }
             override fun onPageFinished(view: WebView,url: String) { test?.ready?.invoke() }
@@ -122,6 +151,7 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
         webView.settings.apply {
+            setGeolocationEnabled(false) // All location access uses the room-scoped broker.
             javaScriptEnabled = true
             domStorageEnabled = false
             allowFileAccess = false
@@ -200,7 +230,7 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
             else -> "application/octet-stream"
         }
         val headers = mapOf(
-            "Content-Security-Policy" to "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
+            "Content-Security-Policy" to "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
             "X-Content-Type-Options" to "nosniff"
         )
         return WebResourceResponse(type, if (type.startsWith("text/") || type == "application/json") "UTF-8" else null,
@@ -280,9 +310,20 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
                          chunk: (String, String) -> Unit) {
         try {
             val args = request.optJSONArray("args") ?: JSONArray()
+            if (request.getString("method") == "ai.cancel") {
+                require(permitted("ai")) { "房间没有 AI 权限" }
+                require(args.get(0) is String) { "AI 请求标识无效" }
+                succeed(activeAiRequests.cancel(args.getString(0))); return
+            }
             if(test!=null) {
                 val method=request.getString("method")
                 when {
+                    method.startsWith("network.") || method.startsWith("credentials.") -> {
+                        if (method == "network.getStatus") succeed(JSONObject().put("workbenchAllowed", false).put("roomAllowed", false).put("available", false).put("origins", JSONArray()).put("streaming", true))
+                        else if (method == "credentials.list") succeed(JSONArray())
+                        else fail(IllegalStateException("隔离检查不联网、不保存真实凭据"))
+                        return
+                    }
                     method=="ai.listModels"->{require(permitted("ai")){"房间没有 AI 权限"};succeed(JSONArray().put(JSONObject().put("id","test-model").put("model","isolated-mock").put("label","隔离模拟模型").put("ready",true).put("isDefault",true).put("supportsImages",true).put("supportsAudio",true).put("input",JSONArray(listOf("text","image","audio")))));return}
                     method=="ai.generate"->{
                         require(permitted("ai")){"房间没有 AI 权限"};args.getString(0)
@@ -302,6 +343,31 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
                 }
             }
             when (request.getString("method")) {
+                "schedules.list", "schedules.create", "schedules.update", "schedules.remove", "schedules.runNow", "schedules.cancel" -> {
+                    check(test == null) { "隔离检查不创建真实定时任务" }
+                    require(grants.schedules) { "房间没有定时任务权限" }
+                    activity.roomScheduleRequest(room.id, request.getString("method").removePrefix("schedules."), args)
+                        .whenComplete { value, error -> activity.runOnUiThread { if (error != null) fail(IllegalStateException(error.cause?.message ?: error.message)) else succeed(value) } }
+                }
+                "location.getCurrentPosition" -> {
+                    check(test == null) { "隔离测试不读取真实位置" }
+                    require(args.length() == 1 && args.optJSONObject(0) != null) { "定位选项必须是对象" }
+                    roomLocation.get(args.getJSONObject(0)) { result -> result.onSuccess(succeed).onFailure { fail(it as? Exception ?: IllegalStateException("定位失败")) } }
+                }
+                "credentials.list" -> fileAction({ roomCredentials.list(room, grants) }, succeed, fail)
+                "credentials.set" -> fileAction({ roomCredentials.set(room, grants, args.getJSONObject(0)) }, succeed, fail)
+                "credentials.remove" -> fileAction({ roomCredentials.remove(room, grants, args.getString(0)) }, succeed, fail)
+                "network.getStatus" -> succeed(roomNetwork.status())
+                "network.beginBody" -> fileAction({ roomNetwork.beginBody() }, succeed, fail)
+                "network.writeBody" -> fileAction({ roomNetwork.writeBody(args.getString(0), args.getString(1)) }, succeed, fail)
+                "network.abortBody" -> fileAction({ roomNetwork.abortBody(args.getString(0)) }, succeed, fail)
+                "network.open" -> {
+                    val pending = roomNetwork.prepare(args.getJSONObject(0))
+                    networkAction({ roomNetwork.open(pending) }, succeed, fail)
+                }
+                "network.read" -> networkAction({ roomNetwork.read(args.getString(0), args.optJSONObject(1) ?: JSONObject()) }, succeed, fail)
+                "network.close" -> succeed(roomNetwork.close(args.getString(0)))
+                "network.cancel" -> succeed(roomNetwork.cancel(args.getString(0)))
                 "actions.register" -> {
                     // Validation hosts can register declarations but cannot reach assistant tasks.
                     val ids = args.getJSONArray(0)
@@ -310,7 +376,7 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
                     succeed(actionHost?.register(this, ids) ?: true)
                 }
                 "actions.reply" -> succeed(requireNotNull(actionHost) { "此环境不接受助手任务响应" }.receive(this, args.getJSONObject(0)))
-                "getInfo" -> succeed(JSONObject().put("id", room.id).put("name", room.name).put("version", room.version)
+                "getInfo" -> succeed(JSONObject().put("id", room.id).put("name", room.name).put("version", room.version).put("platform", "android")
                     .put("limits", JSONObject().put("aiMediaBytes", AiMediaCodec.MAX_REQUEST_BYTES)
                         .put("directBinaryBytes", 32 * 1024 * 1024)))
                 "multiplayer.getStatus" -> { require(permitted("multiplayer")) { "房间没有局域网联机权限" }; succeed(multiplayerStatus()) }
@@ -512,19 +578,20 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
                     val options = args.optJSONObject(1) ?: JSONObject()
                     if ((options.optJSONArray("images")?.length() ?: 0) > 0) require(permittedAiRole("vision")) { "房间没有视觉 AI 权限" }
                     if ((options.optJSONArray("audio")?.length() ?: 0) > 0) require(permittedAiRole("audio")) { "房间没有音频 AI 权限" }
-                    val cancellation = AiRequestCancellation()
-                    activeAiRequests.add(cancellation)
+                    if (options.has("requestId")) require(options.get("requestId") is String) { "AI 请求标识无效" }
+                    val (requestId, cancellation) = if (options.has("requestId")) activeAiRequests.begin(options.getString("requestId")) else activeAiRequests.begin()
                     fileWorker.execute {
                         val result = runCatching { prepareAiMedia(options) }
                         activity.runOnUiThread {
-                            if (closed) {
+                            if (closed || cancellation.isCancelled) {
                                 cancellation.cancel()
-                                activeAiRequests.remove(cancellation)
+                                activeAiRequests.finish(requestId, cancellation)
+                                if (!closed) fail(java.util.concurrent.CancellationException("AI 请求已取消"))
                             } else result.onSuccess { prepared -> activity.generateAi(prompt, prepared,
-                                { activeAiRequests.remove(cancellation); succeed(it) },
-                                { activeAiRequests.remove(cancellation); fail(it) },
+                                { activeAiRequests.finish(requestId, cancellation); succeed(it) },
+                                { activeAiRequests.finish(requestId, cancellation); fail(it) },
                                 chunk, cancellation) }
-                                .onFailure { activeAiRequests.remove(cancellation); fail(it as? Exception ?: Exception(it)) }
+                                .onFailure { activeAiRequests.finish(requestId, cancellation); fail(it as? Exception ?: Exception(it)) }
                         }
                     }
                 }
@@ -648,6 +715,21 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
     fun notifyModelsChanged() {
         if (!closed) webView.evaluateJavascript("window.dispatchEvent(new Event('roomillion:models-changed'))", null)
     }
+    private fun networkAction(action: () -> Any?, succeed: (Any?) -> Unit, fail: (Exception) -> Unit) {
+        networkWorker.execute { val result = runCatching(action); activity.runOnUiThread { if (!closed) result.onSuccess(succeed).onFailure { fail(it as? Exception ?: Exception(it)) } } }
+    }
+    fun notifyNetworkChanged() {
+        if (!RoomNetworkBroker.enabled(activity)) roomNetwork.cancelAll()
+        if (!closed) webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('roomillion:network-changed',{detail:${roomNetwork.status()}}))", null)
+    }
+    fun suspendLocation() { roomLocation.cancel(); activity.cancelRoomLocation(this) }
+    fun suspendMediaForBackground() {
+        suspendLocation()
+        if (closed || suspendedForBackground || room.manifest.optJSONObject("permissions")?.optJSONArray("media")?.length() == 0 || room.manifest.optJSONObject("permissions")?.optJSONArray("media") == null) return
+        suspendedForBackground = true; activity.cancelRoomMicrophone(this); microphoneRequest?.deny(); microphoneRequest = null
+        roomNetwork.cancelAll(); webView.loadUrl("about:blank")
+    }
+    fun resumeMedia() { if (!closed && suspendedForBackground) { suspendedForBackground = false; webView.loadUrl(roomUrl) } }
 
     fun multiplayerStatus(): JSONObject = lan?.status() ?: JSONObject().put("supported", true).put("canHost", true)
         .put("transport", "lan").put("role", JSONObject.NULL).put("connected", false).put("peerId", JSONObject.NULL)
@@ -681,11 +763,13 @@ class RoomRuntime(private val activity: MainActivity, val room: InstalledRoom, p
     fun close() {
         if (closed) return
         closed = true
+        roomLocation.cancel(); activity.cancelRoomLocation(this)
+        activity.cancelRoomMicrophone(this); microphoneRequest?.deny(); microphoneRequest = null
+        roomNetwork.destroy(); networkWorker.shutdownNow()
         actionHost?.invalidate(this)
         stopMultiplayer()
         lanWorker.shutdownNow()
-        activeAiRequests.forEach { it.cancel() }
-        activeAiRequests.clear()
+        activeAiRequests.cancelAll()
         webView.stopLoading()
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.destroy()

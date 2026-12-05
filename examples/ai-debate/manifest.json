@@ -2,15 +2,447 @@
   "formatVersion": "0.1",
   "id": "cn.zhibian.example.ai-debate",
   "name": "AI 辩论场",
-  "version": "1.0.0",
-  "publisher": { "id": "cn.zhibian", "name": "千万间 Roomillion" },
-  "runtime": { "roomSdk": "1", "minimumWorkbench": "0.3.0-alpha.4" },
+  "version": "1.1.0",
+  "publisher": {
+    "id": "cn.zhibian",
+    "name": "千万间 Roomillion"
+  },
+  "runtime": {
+    "roomSdk": "1",
+    "minimumWorkbench": "0.4.1"
+  },
   "entry": "app/index.html",
   "permissions": {
     "database": "private",
-    "files": ["export"],
-    "ai": { "roles": ["general"], "capabilities": ["text"] },
+    "files": [
+      "export"
+    ],
+    "ai": {
+      "roles": [
+        "general"
+      ],
+      "capabilities": [
+        "text"
+      ]
+    },
     "network": []
   },
-  "hostModules": []
+  "hostModules": [],
+  "actions": [
+    {
+      "id": "list-models",
+      "name": "查询辩论可用模型",
+      "effect": "read",
+      "description": "查询可用于正方、反方和裁判的工作台模型及当前选择。使用返回的配置 id，不能把模型名称当作 id；未指定模型时沿用房间当前选择。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "configure",
+      "name": "设置辩题和双方及裁判模型",
+      "effect": "write",
+      "description": "设置下一场的辩题、AI或人类辩手、模型和篇幅；不改变已有记录。不启动AI；暂停的旧场次可先用new-debate保留历史并新开工作区。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "positiveProfileId": {
+            "type": "string",
+            "description": "正方模型配置 ID，来自 list-models"
+          },
+          "negativeProfileId": {
+            "type": "string",
+            "description": "反方模型配置 ID，来自 list-models"
+          },
+          "judgeProfileId": {
+            "type": "string",
+            "description": "裁判模型配置 ID，来自 list-models"
+          },
+          "maxTurns": {
+            "type": "integer",
+            "enum": [
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "description": "正反双方总发言次数，交替进行，不含裁判评审"
+          },
+          "speechLength": {
+            "type": "integer",
+            "enum": [
+              200,
+              350,
+              500,
+              700
+            ],
+            "description": "每次发言约多少中文字"
+          },
+          "positiveType": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "human"
+            ],
+            "description": "辩手类型；省略沿用当前设置"
+          },
+          "negativeType": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "human"
+            ],
+            "description": "辩手类型；省略沿用当前设置"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "run-debate",
+      "name": "运行辩论并生成记录",
+      "effect": "write",
+      "description": "启动新场次并按顺序运行，完成后返回status=finished与完整Markdown制品。人类辩手时返回status=waiting与needsHuman，不代表整场完成，须取得用户发言再调用submit-human。出错后用get-debate查询、resume-debate续原场次；取消任务会中止当前模型请求并保留草稿。不要重复开局。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "辩题；省略则沿用 configure 或房间输入框"
+          },
+          "positiveProfileId": {
+            "type": "string",
+            "description": "正方模型配置 ID；省略沿用当前选择"
+          },
+          "negativeProfileId": {
+            "type": "string",
+            "description": "反方模型配置 ID；省略沿用当前选择"
+          },
+          "judgeProfileId": {
+            "type": "string",
+            "description": "裁判模型配置 ID；省略沿用当前选择"
+          },
+          "maxTurns": {
+            "type": "integer",
+            "enum": [
+              2,
+              4,
+              6,
+              8,
+              10
+            ],
+            "description": "正反双方总发言次数，不含裁判"
+          },
+          "speechLength": {
+            "type": "integer",
+            "enum": [
+              200,
+              350,
+              500,
+              700
+            ]
+          },
+          "positiveType": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "human"
+            ],
+            "description": "辩手类型；省略沿用当前设置"
+          },
+          "negativeType": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "human"
+            ],
+            "description": "辩手类型；省略沿用当前设置"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "get-debate",
+      "name": "查询辩论记录和状态",
+      "effect": "read",
+      "description": "查询指定或最近场次的配置快照、进度、错误与发言预览，另返回最近5场简短摘要。每条发言预览最多1000字，返回sequence、characters、nextOffset，完整文字用read-message；最多10条，结果可能按容量缩小，nextMessageOffset继续分页。无记录时debate=null。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "debateId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "messageOffset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "发言分页偏移"
+          },
+          "messageLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "发言条数，默认10",
+            "maximum": 10
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "resume-debate",
+      "name": "继续原辩论并生成记录",
+      "effect": "write",
+      "description": "继续原场次，不重跑已保存发言；裁判失败只重试裁判。沿用记录的原模型，失效时必须明确指定替代模型ID；也可先replace-models。人类回合返回waiting；已完成的场次只生成文件，不调用AI。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "debateId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "positiveProfileId": {
+            "type": "string"
+          },
+          "negativeProfileId": {
+            "type": "string"
+          },
+          "judgeProfileId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "export",
+      "name": "生成辩论 Markdown 记录文件",
+      "effect": "write",
+      "description": "将指定场次或最近一场辩论的实际记录发布为 Markdown 制品，包含模型配置、发言与裁判结果；暂停记录也可以导出，文件会明确标注状态。助手用户可点击保存，也可交给文档房间转换成 PDF。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "debateId": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "list-debates",
+      "name": "查找辩论历史",
+      "description": "按辩题关键词和状态查询全部历史，分页返回rows、total、nextOffset；结果可能按容量缩小，使用nextOffset继续。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "all",
+              "paused",
+              "waiting",
+              "finished",
+              "running",
+              "judging"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "分页偏移"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "条数，默认20",
+            "maximum": 50
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "read-message",
+      "name": "读取完整发言或草稿",
+      "description": "读取已保存发言的完整文字，按字符分页。返回content、characters、nextOffset；section=draft读取未完成草稿，草稿不参与后续评审。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "debateId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "辩论编号，从list-debates或get-debate取得"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "get-debate中返回的发言sequence；draft时省略"
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "message",
+              "draft"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "字符偏移"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "字数，默认8000",
+            "maximum": 16000
+          }
+        },
+        "required": [
+          "debateId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "select-debate",
+      "name": "打开历史辩论",
+      "description": "在房间界面打开历史记录，返回分页摘要，不调用AI。当前正在运行或等待人工时先pause。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "debateId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "辩论编号，从list-debates或get-debate取得"
+          }
+        },
+        "required": [
+          "debateId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "replace-models",
+      "name": "更换暂停场次的模型",
+      "description": "原模型失效时明确选择替代模型，可单独替换一方或裁判。只允许暂停或等待人工的场次，不修改已完成发言的模型归属，不调用AI。不改变辩手类型。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "debateId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "辩论编号，从list-debates或get-debate取得"
+          },
+          "positiveProfileId": {
+            "type": "string",
+            "description": "来自list-models的模型配置ID"
+          },
+          "negativeProfileId": {
+            "type": "string",
+            "description": "来自list-models的模型配置ID"
+          },
+          "judgeProfileId": {
+            "type": "string",
+            "description": "来自list-models的模型配置ID"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "new-debate",
+      "name": "保留历史并新开一场",
+      "description": "清空当前工作区以配置新场次，旧记录完整保留。正在执行时先取消任务或pause并等待结束；不会删除历史。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "pause",
+      "name": "暂停当前辩论",
+      "description": "停止当前场次并保留完成的发言与未完成草稿。管家长任务正在执行时优先使用cancel_room_task取消该任务；暂停后可恢复。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "submit-human",
+      "name": "提交用户的人工发言",
+      "description": "将用户明确提供的发言提交给正在等待的原场次，然后运行到下一人工回合或裁判结束。text或skip=true二选一，不能擅自代替真人编写发言。完成时返回Markdown制品；等待时返回needsHuman。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "debateId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "辩论编号，从list-debates或get-debate取得"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          },
+          "skip": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "debateId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "remove-debate",
+      "name": "移除辩论历史",
+      "description": "删除指定记录及其中发言、草稿和评审，不能撤销；已导出的文件不变。执行中请先停止并等待结束。",
+      "effect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "debateId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "辩论编号，从list-debates或get-debate取得"
+          }
+        },
+        "required": [
+          "debateId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
 }

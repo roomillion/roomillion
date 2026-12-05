@@ -21,7 +21,7 @@ const CUSTOM_ROOM_THEMES = Object.freeze(["emerald", "blue", "violet", "amber", 
 const CUSTOM_FILE_LIMITS = Object.freeze({ html: Infinity, css: Infinity, javascript: Infinity, total: Infinity });
 const CUSTOM_FILE_PERMISSIONS = new Set(["pick", "pickMany", "directoryRead", "directoryWrite", "export", "largeText"]);
 const CUSTOM_AI_ROLES = new Set(["general", "coding", "vision"]);
-const CUSTOM_BROWSER_PERMISSIONS = new Set(["navigate", "download"]);
+const CUSTOM_BROWSER_PERMISSIONS = new Set(["navigate", "read", "download"]);
 const CUSTOM_COMPUTE_PERMISSIONS = new Set(["worker"]);
 const CUSTOM_RUNTIME_RAPIER_MARKER = "/* zhibian-runtime:rapier-ready@1 */";
 const MODULE_GLOBAL_ALIASES = Object.freeze({
@@ -155,14 +155,18 @@ function normalizeModelSlots(input) {
 
 function normalizeCapabilities(input) {
   const source = isPlainObject(input) ? input : {};
+  const schedules = uniqueStrings(source.schedules ?? [], 1, "capabilities.schedules");
+  if (schedules.some(value => value !== "manage")) throw new Error("定时能力只支持 manage");
+  const media = uniqueStrings(source.media ?? [], 1, "capabilities.media");
+  for (const value of media) if (value !== "microphone") throw new Error("媒体能力只支持 microphone");
   const files = source.files === undefined ? [] : uniqueStrings(source.files, 8, "capabilities.files");
   for (const permission of files) if (!CUSTOM_FILE_PERMISSIONS.has(permission)) throw new Error(`不支持的文件能力：${permission}`);
   const rawNetwork = source.network === undefined ? [] : uniqueStrings(source.network, Number.MAX_SAFE_INTEGER, "capabilities.network");
   const network = rawNetwork.map(normalizeNetworkOrigin);
   if (new Set(network).size !== network.length) throw new Error("capabilities.network 包含重复服务源");
-  const browser = source.browser === undefined ? [] : uniqueStrings(source.browser, 2, "capabilities.browser");
+  const browser = source.browser === undefined ? [] : uniqueStrings(source.browser, 3, "capabilities.browser");
   for (const permission of browser) if (!CUSTOM_BROWSER_PERMISSIONS.has(permission)) throw new Error(`不支持的浏览器能力：${permission}`);
-  if (browser.includes("download") && !browser.includes("navigate")) throw new Error("浏览器下载能力需要同时声明 navigate");
+  if ((browser.includes("download") || browser.includes("read")) && !browser.includes("navigate")) throw new Error("浏览器下载或读取能力需要同时声明 navigate");
   const credentials = source.credentials === undefined ? [] : uniqueStrings(source.credentials, 32, "capabilities.credentials");
   for (const alias of credentials) if (!/^[a-z][a-z0-9-]{0,31}$/.test(alias)) throw new Error(`凭据别名无效：${alias}`);
   const tools = source.tools === undefined ? [] : uniqueStrings(source.tools, 64, "capabilities.tools");
@@ -178,6 +182,8 @@ function normalizeCapabilities(input) {
   for (const value of multiplayer) if (!["host", "join"].includes(value)) throw new Error("联机能力只支持 host、join");
   for (const slot of Object.values(modelSlots)) if (!aiRoles.includes(slot.role)) aiRoles.push(slot.role);
   return {
+    schedules,
+    media,
     database: source.database === true,
     files,
     ai: aiRoles.length > 0,
@@ -261,7 +267,7 @@ function inspectCustomRoomSpec(input) {
   } else if (!usesNetworkSdk && spec.capabilities.network.length > 0) {
     findings.push(issue("js.network-unused", "房间声明了联网服务，但代码没有调用 room.network", "app.js", "warning"));
   }
-  const usesBrowserSdk = /\b(?:window\.)?room\.browser\.(?:getState|createTab|closeTab|activateTab|navigate|goBack|goForward|reload|stop|setViewport|clearData|respondToPermission)\s*\(/.test(allSource);
+  const usesBrowserSdk = /\b(?:window\.)?room\.browser\.(?:getState|createTab|closeTab|activateTab|navigate|goBack|goForward|reload|stop|readPage|followLink|downloadLink|findInPage|setViewport|clearData|respondToPermission)\s*\(/.test(allSource);
   if (usesBrowserSdk && !spec.capabilities.browser.includes("navigate")) {
     findings.push(issue("js.browser-undeclared", "代码调用了 room.browser，但 capabilities.browser 没有声明 navigate", "app.js"));
   } else if (!usesBrowserSdk && spec.capabilities.browser.length > 0) {
@@ -311,6 +317,8 @@ function validateCustomRoomSpec(input) {
 
 function customRoomPermissions(spec) {
   const permissions = { network: [...spec.capabilities.network] };
+  if (spec.capabilities.schedules.length) permissions.schedules = [...spec.capabilities.schedules];
+  if (spec.capabilities.media?.length) permissions.media = [...spec.capabilities.media];
   if (spec.capabilities.multiplayer.length) permissions.multiplayer = [...spec.capabilities.multiplayer];
   if (spec.capabilities.database) permissions.database = "private";
   if (spec.capabilities.files.length) permissions.files = [...spec.capabilities.files];

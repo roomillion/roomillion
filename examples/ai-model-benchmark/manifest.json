@@ -2,15 +2,536 @@
   "formatVersion": "0.1",
   "id": "cn.zhibian.example.ai-model-benchmark",
   "name": "AI模型能力测试",
-  "version": "1.1.0",
-  "publisher": { "id": "cn.zhibian", "name": "千万间 Roomillion" },
-  "runtime": { "roomSdk": "1", "minimumWorkbench": "0.3.0-alpha.11" },
+  "version": "1.2.0",
+  "publisher": {
+    "id": "cn.zhibian",
+    "name": "千万间 Roomillion"
+  },
+  "runtime": {
+    "roomSdk": "1",
+    "minimumWorkbench": "0.3.0-alpha.11"
+  },
   "entry": "app/index.html",
   "permissions": {
     "database": "private",
-    "files": ["pick"],
-    "ai": { "roles": ["general", "vision"], "capabilities": ["text", "image"] },
+    "files": [
+      "pick",
+      "export"
+    ],
+    "ai": {
+      "roles": [
+        "general",
+        "vision"
+      ],
+      "capabilities": [
+        "text",
+        "image"
+      ]
+    },
     "network": []
   },
-  "hostModules": []
+  "hostModules": [],
+  "actions": [
+    {
+      "id": "list-models",
+      "name": "查询可用模型",
+      "description": "返回工作台的就绪状态、模型ID和图片输入能力。不会暴露密钥。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "list-cases",
+      "name": "查询评测题集",
+      "description": "分页查询参与评测的题目摘要和自定义题启停状态、修订号。默认综合深度，每页20项。使用read-case读取完整问题和规则。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "vision",
+              "comprehensive"
+            ]
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "standard",
+              "deep"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "read-case",
+      "name": "读取题目和评分规则",
+      "description": "按list-cases返回的caseId分页读取完整原始问题或评分规则。section默认prompt，可选rules。返回output、characters与nextOffset；不调用模型。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "caseId": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "prompt",
+              "rules"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16000
+          }
+        },
+        "required": [
+          "caseId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "configure",
+      "name": "设置评测参数",
+      "description": "选择模型、类别和等级并保存偏好；返回题目数量与基础用量估算，不会立即调用AI。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "list-models 返回的就绪模型配置 ID"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "vision",
+              "comprehensive"
+            ]
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "standard",
+              "deep"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "run",
+      "name": "开始评测",
+      "description": "执行指定模型、类别和等级的题集。省略参数时使用房间当前设置。逐题持久保存并返回runId、状态、得分、错误数和完整报告制品。可取消，已完成题保留。得分仅反映当前题集；含请求失败的记录不进排行。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "list-models 返回的就绪模型配置 ID"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "vision",
+              "comprehensive"
+            ]
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "standard",
+              "deep"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "resume",
+      "name": "继续未完成评测",
+      "description": "继续历史中已停止、中断或运行失败的评测，已完成题不重复调用。必须保持原模型、原题目及修订；如果已改变，应保留旧记录并新建评测。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "integer",
+            "description": "历史列表返回的记录编号",
+            "minimum": 1,
+            "maximum": 10000000
+          }
+        },
+        "required": [
+          "runId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "list-runs",
+      "name": "查询评测历史",
+      "description": "分页查询完整与未完成的全部记录，不调用AI。可以按模型、类别、等级或状态筛选。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "list-models 返回的就绪模型配置 ID"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "vision",
+              "comprehensive"
+            ]
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "standard",
+              "deep"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed",
+              "stopped",
+              "interrupted",
+              "failed"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "description": "每页数量，默认20，最多100",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "description": "分页偏移，默认0",
+            "minimum": 0,
+            "maximum": 10000000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "get-run",
+      "name": "查询评测详情",
+      "description": "查询记录的模型、设置、状态、得分与各题的编号、状态和回答字数。读取原始回答请用read-answer，避免长内容被工具摘要截断。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "integer",
+            "description": "历史列表返回的记录编号",
+            "minimum": 1,
+            "maximum": 10000000
+          }
+        },
+        "required": [
+          "runId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "read-answer",
+      "name": "分段读取原始回答",
+      "description": "分页读取历史中的某道题。section默认answer，也可读prompt原始问题、rules规则、checks完整得分依据。统一返回output、characters和nextOffset；默认8000字、最多16000字，不重复调用模型。checks摘要过长的说明标为labelTruncated，可读section=checks取得全文。",
+      "effect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "integer",
+            "description": "历史列表返回的记录编号",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "caseId": {
+            "type": "string",
+            "description": "get-run 或 list-cases 返回的题目 ID"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "字符偏移，默认0",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "limit": {
+            "type": "integer",
+            "description": "每次字符数，默认8000",
+            "minimum": 1,
+            "maximum": 16000
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "answer",
+              "prompt",
+              "rules",
+              "checks"
+            ]
+          }
+        },
+        "required": [
+          "runId",
+          "caseId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "compare",
+      "name": "比较多次评测",
+      "description": "比较2–4条历史记录。核对题目快照、类别、等级和完成情况，明确说明是否能直接比较；返回汇总和逐题比较报告制品，不调用AI。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "description": "记录编号",
+              "minimum": 1,
+              "maximum": 10000000
+            },
+            "minItems": 2,
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "runIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "export",
+      "name": "生成完整报告",
+      "description": "把原始问题、完整回答、规则、得分、用量与状态生成可下载制品。支持markdown（默认）和json，不调用AI；未完成记录会明确标识。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "integer",
+            "description": "历史列表返回的记录编号",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "json"
+            ]
+          }
+        },
+        "required": [
+          "runId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "remove-run",
+      "name": "删除评测记录",
+      "description": "删除指定历史及原始回答，其他记录和题目保留。需用户确认。",
+      "effect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "integer",
+            "description": "历史列表返回的记录编号",
+            "minimum": 1,
+            "maximum": 10000000
+          }
+        },
+        "required": [
+          "runId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "save-case",
+      "name": "新增或编辑自定义题",
+      "description": "创建或更新用于固定规则评分的题目。指定id表示编辑，expectedRevision可防止覆盖别人的新修改。图片题可用内置图片，或先把图片制品传入房间再指定imageArtifactId和imageKind=uploaded。断言权重合计100；不执行任意脚本。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "可选，编辑时为custom_开头的题目编号"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "description": "可选，上次list-cases返回的修订号"
+          },
+          "title": {
+            "type": "string",
+            "description": "题目名称，2–80字"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "vision"
+            ]
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "standard",
+              "deep"
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "description": "明确任务与输出格式，20–6000字"
+          },
+          "responseFormat": {
+            "type": "string",
+            "enum": [
+              "json",
+              "text"
+            ]
+          },
+          "maxTokens": {
+            "type": "integer",
+            "description": "最大输出Token，默认320",
+            "minimum": 16,
+            "maximum": 2000
+          },
+          "assertions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "每项含path、operator、expected、weight。operator允许equals/numberEquals/contains/includesAll/oneOf/exists；纯文本path=$text；权重合计100。"
+            }
+          },
+          "imageKind": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "permission",
+              "error",
+              "uploaded"
+            ]
+          },
+          "imageArtifactId": {
+            "type": "string",
+            "description": "已传入本房间、最多2MB的PNG/JPEG/WebP制品编号"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "默认启用；编辑时省略保留原状态"
+          }
+        },
+        "required": [
+          "title",
+          "type",
+          "level",
+          "prompt",
+          "assertions"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "set-case-enabled",
+      "name": "启停自定义题",
+      "description": "选择某道自定义题是否参与之后的评测；不修改历史快照。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "自定义题编号"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "enabled"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "remove-case",
+      "name": "删除自定义题",
+      "description": "删除指定自定义题，历史题目与回答保留。需用户确认。",
+      "effect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "自定义题编号"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
 }

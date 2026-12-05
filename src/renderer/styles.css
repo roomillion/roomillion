@@ -55,6 +55,11 @@ button { cursor: pointer; }
 .roomList:hover::-webkit-scrollbar-thumb { background: rgba(211,241,228,.5); background-clip: padding-box; }
 .roomList::-webkit-scrollbar-thumb:hover { background: rgba(215,243,106,.72); background-clip: padding-box; }
 .roomItemRow { position: relative; min-width: 0; }
+.roomItem[draggable="true"] { -webkit-user-drag: element; }
+.roomItem.dragging { opacity: .45; }
+.roomItemRow.drop-above::before, .roomItemRow.drop-below::after { content: ""; position: absolute; left: 2px; right: 2px; height: 2px; border-radius: 2px; background: var(--ui-accent, #d7f36a); pointer-events: none; }
+.roomItemRow.drop-above::before { top: -2px; }
+.roomItemRow.drop-below::after { bottom: -2px; }
 .roomItem { width: 100%; text-align: left; border: 0; border-radius: 9px; padding: 9px 10px; background: transparent; color: #e8f1ee; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: center; }
 .roomItem:hover, .roomItem.active { background: rgba(255,255,255,.11); }
 .roomIcon { width: 25px; height: 25px; border-radius: 7px; background: #2b594c; display: grid; place-items: center; color: #d7f36a; font-weight: 900; }
@@ -141,6 +146,7 @@ button { cursor: pointer; }
 .appShell[data-sidebar-state="compact"] .settingsLabel,
 .appShell[data-sidebar-state="compact"] .sidebarFooter > p,
 .appShell[data-sidebar-state="compact"] .roomItemText { display: none; }
+.appShell[data-sidebar-state="compact"] .roomInstanceItem { display: none; }
 .appShell[data-sidebar-state="compact"] .primaryActions { gap: 6px; margin-bottom: 14px; }
 .appShell[data-sidebar-state="compact"] .primaryButton { width: 37px; height: 35px; margin-inline: auto; padding: 0; }
 .appShell[data-sidebar-state="compact"] .splitActions { grid-template-columns: 1fr; justify-items: center; gap: 6px; }
@@ -345,6 +351,7 @@ button { cursor: pointer; }
 .advancedHeader strong { font-size: 12px; }
 .advancedHeader small { color: #7a8983; font-size: 10px; }
 .modalActions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.importActions { flex-wrap: wrap; }
 .secondaryButton { border: 1px solid #d0ddd7; background: #f7faf8; color: #345046; border-radius: 10px; padding: 9px 12px; }
 .spacer { flex: 1; }
 .inlineStatus { min-height: 20px; font-size: 12px; color: #557067; white-space: pre-wrap; }
@@ -1451,3 +1458,5 @@ html[data-theme-mode="dark"] :is(.assistantToolbar select, .assistantConversatio
 html[data-theme-mode="dark"] :is(.assistantTasks, .assistantTask) { border-color: var(--ui-border, #465049); }
 @media (max-width: 800px) { .assistantBody { grid-template-columns: minmax(0, 1fr) 230px; gap: 10px; } .assistantModal { padding: 14px; } }
 @media (max-width: 580px) { .assistantBody { display: flex; flex-direction: column; } .assistantConversation { flex: 1; } .assistantTasks { max-height: 25vh; flex: none; border-left: 0; padding: 0; } }
+.roomInstanceItem { display: block; width: calc(100% - 22px); margin: 3px 0 3px 22px; padding: 7px 10px; border: 1px solid transparent; border-radius: 9px; text-align: left; font: inherit; font-size: var(--ui-sidebar-body-font, 11px); line-height: 1.35; background: transparent; color: var(--ui-text-secondary, #71827a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.roomInstanceItem:hover, .roomInstanceItem.active { color: var(--ui-text, #253a32); background: var(--ui-surface-muted, #f2f8f5); border-color: var(--ui-border, #dce8e2); }

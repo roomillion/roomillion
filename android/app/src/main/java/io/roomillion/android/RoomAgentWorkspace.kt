@@ -135,7 +135,8 @@ class RoomAgentWorkspace(private val directory: File, private val store: RoomPac
         if(state.has("permissionCheckpoint") && hash(installed.program)==target)return
         val grants=permissions.read(installed)?:RoomGrants()
         state.put("permissionCheckpoint",JSONObject().put("target",target).put("revoke",revoke)
-            .put("pick",grants.pick).put("export",grants.export).put("ai",grants.ai).put("host",grants.host).put("join",grants.join));save()
+            .put("pick",grants.pick).put("export",grants.export).put("ai",grants.ai).put("host",grants.host).put("join",grants.join)
+            .put("microphone",grants.microphone).put("network",grants.network).put("credentials",grants.credentials).put("location",grants.location).put("schedules",grants.schedules));save()
     }
     @Synchronized fun publishPermissions(permissions: RoomPermissionStore){
         val checkpoint=state.optJSONObject("permissionCheckpoint")?:return
@@ -144,7 +145,7 @@ class RoomAgentWorkspace(private val directory: File, private val store: RoomPac
         // Preserve an authorization the user has already given to this exact manifest.
         if(permissions.read(installed)==null){
             if(checkpoint.optBoolean("revoke"))permissions.revoke(installed)
-            else permissions.save(installed,RoomGrants(checkpoint.optBoolean("pick"),checkpoint.optBoolean("export"),checkpoint.optBoolean("ai"),checkpoint.optBoolean("host"),checkpoint.optBoolean("join")))
+            else permissions.save(installed,RoomGrants(checkpoint.optBoolean("pick"),checkpoint.optBoolean("export"),checkpoint.optBoolean("ai"),checkpoint.optBoolean("host"),checkpoint.optBoolean("join"),checkpoint.optBoolean("microphone"),checkpoint.optBoolean("network"),checkpoint.optBoolean("credentials"),checkpoint.optBoolean("location"),checkpoint.optBoolean("schedules")))
         }
         state.remove("permissionCheckpoint");save()
     }

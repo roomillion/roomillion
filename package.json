@@ -1,6 +1,6 @@
 {
   "name": "roomillion",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "desktopName": "roomillion",
   "private": true,
   "author": "千万间 Roomillion 项目",
@@ -20,6 +20,7 @@
     "smoke": "npm run build:resources && electron . --smoke",
     "smoke:pilot": "electron scripts/smoke-pilot-pages.cjs",
     "smoke:room-runtime": "node scripts/smoke-room-runtime.cjs",
+    "smoke:schedules": "electron scripts/smoke-schedules.cjs",
     "smoke:safe-storage": "node scripts/smoke-safe-storage-runner.cjs",
     "smoke:mimo-room": "node scripts/smoke-mimo-room.cjs",
     "smoke:mimo-agent": "node scripts/smoke-mimo-agent.cjs",
@@ -121,7 +122,8 @@
           "ai-model-benchmark.room",
           "audio-analysis.room",
           "offline-3d-collector.room",
-          "document-workbench.room"
+          "document-workbench.room",
+          "markdown-reader.room"
         ]
       },
       {

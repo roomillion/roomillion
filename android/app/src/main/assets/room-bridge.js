@@ -19,6 +19,9 @@
   let nextId = 0;
   const pending = new Map();
   const modelListeners = new Set();
+  const networkListeners = new Set();
+  const networkRequests = new Map();
+  window.addEventListener("roomillion:network-changed", event => { for (const callback of networkListeners) { try { callback(event.detail); } catch (error) { console.error(error); } } });
   window.addEventListener("roomillion:models-changed", () => {
     for (const listener of modelListeners) {
       try { listener(); } catch (error) { console.error(error); }
@@ -141,6 +144,35 @@
     }
     return btoa(binary);
   }
+  async function networkOpen(options) {
+    if (!options || typeof options !== "object" || Array.isArray(options)) throw TypeError("网络参数必须是对象");
+    const input = { ...options, headers: { ...(options.headers || {}) } };
+    input.requestId = input.requestId || crypto.randomUUID();
+    if (networkRequests.has(input.requestId)) throw Error("网络请求 ID 正在使用");
+    const operation = { cancelled: false }; networkRequests.set(input.requestId, operation);
+    let bodyToken;
+    const check = () => { if (operation.cancelled) throw Object.assign(Error("网络请求已取消"), { name: "AbortError" }); };
+    try {
+      if (input.body !== undefined && input.body !== null) {
+        let bytes;
+        if (typeof input.body === "string") bytes = new TextEncoder().encode(input.body);
+        else if (input.body instanceof ArrayBuffer || ArrayBuffer.isView(input.body)) bytes = exportChunkBytes(input.body);
+        else { bytes = new TextEncoder().encode(JSON.stringify(input.body)); if (!Object.keys(input.headers).some(key => key.toLowerCase() === "content-type")) input.headers["content-type"] = "application/json; charset=utf-8"; }
+        // All large bodies, including ASR base64 and images, cross in small host-owned chunks.
+        bodyToken = (await call("network.beginBody")).token; check();
+        for (let offset = 0; offset < bytes.length; offset += 256 * 1024) { check(); await call("network.writeBody", bodyToken, toBase64(bytes.subarray(offset, offset + 256 * 1024))); }
+        delete input.body; input.bodyToken = bodyToken;
+      }
+      check();
+      return await call("network.open", input);
+    } finally { networkRequests.delete(input.requestId); if (bodyToken) await call("network.abortBody", bodyToken).catch(() => {}); }
+  }
+  async function networkRead(token, options = {}) { const result = await call("network.read", token, options); const { base64, ...rest } = result; return { ...rest, data: fromBase64(base64) }; }
+  async function networkRequest(options) {
+    const { token, ...metadata } = await networkOpen(options); let done = false, text = "", bytes = 0; const decoder = new TextDecoder();
+    try { while (!done) { const part = await networkRead(token); done = part.done; bytes += part.bytes; if (bytes > 32 * 1024 * 1024) throw Error("便捷网络响应超过 32 MiB，请使用 open/read 分块处理"); text += decoder.decode(part.data, { stream: !done }); } return { ...metadata, text, bytes }; }
+    finally { if (!done) await call("network.close", token).catch(() => {}); }
+  }
   function exportChunkBytes(content) {
     if (typeof content === "string") return new TextEncoder().encode(content);
     if (content instanceof Uint8Array) return content;
@@ -252,6 +284,12 @@
   };
   window.__roomillionActionCancel = id => actionRuns.get(id)?.abort();
   window.room = Object.freeze({
+    credentials: Object.freeze({list: () => call("credentials.list"), set: input => call("credentials.set", input), remove: alias => call("credentials.remove", alias)}),
+    network: Object.freeze({
+      getStatus: () => call("network.getStatus"), open: networkOpen, read: networkRead, close: token => call("network.close", token), request: networkRequest,
+      cancel: requestId => { const pending = networkRequests.get(requestId); if (pending) pending.cancelled = true; return call("network.cancel", requestId); },
+      onStatusChanged: callback => { if (typeof callback !== "function") throw TypeError("联网监听器必须是函数"); networkListeners.add(callback); return () => networkListeners.delete(callback); }
+    }),
     actions: Object.freeze({register: (id, handler) => {
       if (typeof id !== "string" || typeof handler !== "function") throw TypeError("操作需要 ID 和处理函数");
       const previous = actionHandlers.get(id); actionHandlers.set(id, handler);
@@ -286,6 +324,17 @@
       write: blobWrite, finish: blobFinish, abort: blobAbort, read: blobRead,
       remove: (id) => call("blobs.remove", id)
     }),
+    schedules: Object.freeze({
+      list: () => call("schedules.list"),
+      create: input => call("schedules.create", input),
+      update: (id, patch) => call("schedules.update", id, patch),
+      remove: id => call("schedules.remove", id),
+      runNow: id => call("schedules.runNow", id),
+      cancel: id => call("schedules.cancel", id)
+    }),
+    location: Object.freeze({
+      getCurrentPosition: (options = {}) => call("location.getCurrentPosition", options)
+    }),
     documents: Object.freeze({
       markdownToPdf: (source, options = {}) => call("documents.markdownToPdf", source, options)
     }),
@@ -305,6 +354,7 @@
     ai: Object.freeze({
       listModels: () => call("ai.listModels"),
       generate,
+      cancel: requestId => call("ai.cancel", requestId),
       onModelsChanged: (callback) => {
         if (typeof callback !== "function") throw new TypeError("模型目录监听器必须是函数");
         modelListeners.add(callback);

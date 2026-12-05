@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-test("real desktop assistant edits rooms repeatedly, hands Markdown to another room and saves a genuine PDF", { timeout: 90000 }, async () => {
+test("real desktop assistant edits rooms, transfers PDFs and runs multi-model debates with export, cancellation and recovery", { timeout: 90000 }, async () => {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   const result = await new Promise((resolve, reject) => {
     const child = spawn(require("electron"), [path.resolve(__dirname, "../scripts/smoke-workbench-assistant.cjs")], { cwd: path.resolve(__dirname, ".."), env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });

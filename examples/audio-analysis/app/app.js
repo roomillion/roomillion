@@ -1,245 +1,120 @@
 "use strict";
-
-const MODES = Object.freeze({
-  music: {
-    hint: "选择一段音乐，AI 会分析乐器编制、风格流派、情绪氛围、节奏速度和结构段落。分析质量取决于所选模型的真实音频能力。",
-    runLabel: "开始分析",
-    resultTitle: "音乐分析",
-    maxTokens: 2000,
-    timeoutMs: 180000,
-    prompt: "请仔细听这段音频，用简体中文按以下条目输出音乐分析：\n1. **乐器编制**：识别出现的主奏、伴奏和打击乐器，逐项列出；\n2. **风格与流派**：给出最可能的流派（可列 2–3 个并说明理由）；\n3. **情绪与氛围**：整体情绪走向和画面感；\n4. **节奏与速度**：大致 BPM 区间和节拍感；\n5. **结构段落**：按顺序描述前奏/主歌/副歌/桥段/尾声等结构；\n6. **一句话总结**。\n如果这段音频不是音乐，或听不出某项内容，请如实说明，不要编造。"
-  },
-  meeting: {
-    hint: "选择一段会议录音，AI 会转写成 Markdown：按说话人分段，并在末尾整理讨论要点、决定事项和待办事项。转写质量取决于所选模型的真实音频能力。",
-    runLabel: "开始转写",
-    resultTitle: "会议记录",
-    maxTokens: 6000,
-    timeoutMs: 300000,
-    prompt: "请把这段会议录音转写成 Markdown 文本，使用简体中文，遵守以下规则：\n1. 按说话人分段，格式为“**说话人 A**：内容”；能辨认名字时用名字，不能辨认时按音色顺序编号；\n2. 保留口语原意，可以去掉口头禅和无意义重复，但不要增删事实内容；\n3. 听不清的部分用 [不可辨] 标注，不要猜测编造；\n4. 转写正文结束后，另起输出三个小节：`## 讨论要点`、`## 决定事项`、`## 待办事项`（待办尽量带负责人和期限，仅限录音中明确提到的）；\n5. 如果这段音频不是会议，请如实说明你听到的内容。"
-  }
-});
-
-const AUDIO_EXTENSIONS = Object.freeze(["wav", "mp3", "ogg", "flac", "m4a", "webm"]);
-const MAX_AUDIO_BYTES = 64 * 1024 * 1024;
-const PREFERENCE_KEY = "audio-analysis-preferences";
-
-const state = {
-  mode: "music",
-  models: [],
-  file: null,
-  maxAudioBytes: MAX_AUDIO_BYTES,
-  running: false,
-  resultMarkdown: "",
-  detachModelListener: null
-};
-
-const elements = {
-  modelSelect: document.getElementById("modelSelect"),
-  modeMusic: document.getElementById("modeMusic"),
-  modeMeeting: document.getElementById("modeMeeting"),
-  modeHint: document.getElementById("modeHint"),
-  pickButton: document.getElementById("pickButton"),
-  fileName: document.getElementById("fileName"),
-  fileMeta: document.getElementById("fileMeta"),
-  runButton: document.getElementById("runButton"),
-  resultCard: document.getElementById("resultCard"),
-  resultTitle: document.getElementById("resultTitle"),
-  resultText: document.getElementById("resultText"),
-  exportButton: document.getElementById("exportButton"),
-  clearButton: document.getElementById("clearButton"),
-  status: document.getElementById("status"),
-  toast: document.getElementById("toast")
-};
-
-function setStatus(message, isError = false) {
-  elements.status.textContent = message;
-  elements.status.style.color = isError ? "#b34834" : "#6f7486";
+const $ = id => document.getElementById(id), MODES = AudioCore.modes, AUDIO_EXTENSIONS = AudioCore.extensions;
+const state = { mode: "music", models: [], file: null, maxAudioBytes: 64 * 1024 ** 2, running: false, resultMarkdown: "", run: null, sourceOffset: 0, historyOffset: 0 };
+let model, ready, busy = false, refreshVersion = 0, sourceUrl = null, chunkTimer = null, pendingChunk = null, deletion = null;
+const statusLabels = { running: "处理中", completed: "已完成", failed: "失败，可重试", cancelled: "已停止，草稿", interrupted: "已中断，草稿" };
+function setStatus(message, error = false) { $("status").textContent = message; $("status").classList.toggle("error", error); }
+let toastTimer;
+function showToast(message, error = false) { $("toast").textContent = message; $("toast").classList.toggle("error", error); $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4000); }
+function size(bytes) { return bytes >= 1024 ** 2 ? `${(bytes / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`; }
+function controls() {
+  const running = model?.running || false; state.running = running;
+  for (const control of document.querySelectorAll("[data-idle]")) control.disabled = busy || running;
+  $("runButton").disabled = busy || running || !state.file || !state.models.some(p => p.id === $("modelSelect").value && p.supportsAudio === true && p.ready !== false);
+  $("runButton").textContent = running ? "正在处理……" : state.mode === "music" ? "开始分析" : "开始转写";
+  $("stopButton").hidden = !running; $("exportButton").disabled = busy || running || !state.run?.text;
+  $("clearButton").disabled = running; $("retryButton").hidden = !state.run || state.run.status === "completed" || running;
 }
-
-let toastTimer = null;
-function showToast(message, isError = false) {
-  elements.toast.textContent = message;
-  elements.toast.classList.toggle("error", isError);
-  elements.toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { elements.toast.hidden = true; }, 3600);
-}
-
-function formatSize(bytes) {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-function selectedProfileId() {
-  return elements.modelSelect.value || null;
-}
-
-function audioReadyModels() {
-  return state.models.filter((model) => model.supportsAudio === true);
-}
-
-function fillModelSelect(preferredProfileId) {
-  const models = audioReadyModels();
-  elements.modelSelect.replaceChildren();
-  if (!models.length) {
-    const empty = document.createElement("option");
-    empty.value = "";
-    empty.textContent = "没有支持音频的模型";
-    elements.modelSelect.appendChild(empty);
-    return;
-  }
-  for (const model of models) {
-    const option = document.createElement("option");
-    option.value = model.id;
-    option.textContent = `${model.label} · ${model.providerName ?? ""}`.trim();
-    option.disabled = model.ready === false;
-    elements.modelSelect.appendChild(option);
-  }
-  const preferred = preferredProfileId && models.some((model) => model.id === preferredProfileId && model.ready !== false)
-    ? preferredProfileId
-    : (models.find((model) => model.isDefault && model.ready !== false) || models.find((model) => model.ready !== false))?.id || "";
-  elements.modelSelect.value = preferred;
-}
-
-function updateRunState() {
-  const hasModel = audioReadyModels().some((model) => model.id === elements.modelSelect.value && model.ready !== false);
-  elements.runButton.disabled = state.running || !state.file || !hasModel;
-  elements.runButton.textContent = state.running ? "正在处理……" : MODES[state.mode].runLabel;
-  document.body.classList.toggle("running", state.running);
-  if (!audioReadyModels().length) {
-    setStatus("当前没有声明了音频输入能力的模型。请先在主工作台“AI 能力中心”启用支持音频的模型；目录外模型可在能力设置里勾选“支持音频输入”。", true);
-  } else if (state.file && !hasModel) {
-    setStatus("请选择一个就绪的音频模型。", true);
-  }
-}
-
+async function ui(operation) { if (busy) return; busy = true; controls(); try { await ready; await operation(); } catch (error) { setStatus(error.message, true); showToast(error.message, true); } finally { busy = false; controls(); } }
 function applyMode(mode) {
-  state.mode = mode;
-  elements.modeMusic.classList.toggle("active", mode === "music");
-  elements.modeMeeting.classList.toggle("active", mode === "meeting");
-  elements.modeHint.textContent = MODES[mode].hint;
-  elements.resultTitle.textContent = MODES[mode].resultTitle;
-  elements.exportButton.hidden = mode !== "meeting";
-  if (!state.running) updateRunState();
+  state.mode = mode; for (const key of ["music", "meeting"]) { const element = $(key === "music" ? "modeMusic" : "modeMeeting"); element.classList.toggle("active", key === mode); element.setAttribute("aria-pressed", String(key === mode)); }
+  $("modeHint").textContent = mode === "music" ? "辨认乐器、流派、节奏与结构；听不清的内容会明确标注。" : "按说话人转写，整理讨论要点、决定与待办；负责人和期限仅依据录音。"; controls();
 }
-
+function resetPlayer() { $("audioPlayer").pause(); $("audioPlayer").removeAttribute("src"); $("audioPlayer").load(); $("audioPlayer").hidden = true; if (sourceUrl) URL.revokeObjectURL(sourceUrl); sourceUrl = null; }
+async function selectSource(source) {
+  if (state.file?.id !== source?.id) resetPlayer(); state.file = source || null;
+  $("fileName").textContent = source?.name || "尚未选择音频"; $("fileMeta").textContent = source ? `${size(source.size)} · 已保存在本房间，重开后仍可使用` : `支持 wav、mp3、ogg、flac、m4a、webm · 本机单个上限 ${Math.floor(state.maxAudioBytes / 1024 ** 2)} MiB`;
+  $("listenButton").hidden = !source; $("removeAudioButton").hidden = !source;
+  await room.storage.set("audio.last-source", source?.id || null); controls();
+}
+function renderResult(run) {
+  state.run = run; state.resultMarkdown = run?.text || ""; $("resultCard").hidden = !run; $("resultTitle").textContent = run ? MODES[run.mode].title : "分析结果";
+  $("resultMeta").textContent = run ? `${run.source_name} · ${run.model || run.profile_id} · ${new Date(run.created_at).toLocaleString("zh-CN")} · ${statusLabels[run.status]}` : "";
+  $("resultError").textContent = run?.error || ""; $("resultText").textContent = run?.text || (run?.status === "running" ? "正在听取音频……" : "这次没有生成正文，可重新分析。请检查模型是否确实支持音频输入。");
+  $("exportButton").textContent = run && run.status !== "completed" ? "导出未完成草稿" : "导出 Markdown"; controls();
+}
+function button(title, operation, type = "secondary") { const b = document.createElement("button"); b.type = "button"; b.textContent = title; b.className = type; b.dataset.idle = "true"; b.onclick = () => void ui(operation); return b; }
+async function refresh() {
+  const version = ++refreshVersion;
+  const [sources, history, received] = await Promise.all([model.listSources({ query: $("sourceSearch").value, offset: state.sourceOffset, limit: 8 }), model.listRuns({ offset: state.historyOffset, limit: 8, ...($("historyMode").value ? { mode: $("historyMode").value } : {}) }), model.receivedArtifacts()]);
+  if (version !== refreshVersion) return;
+  if (state.sourceOffset && !sources.rows.length) { state.sourceOffset = Math.max(0, state.sourceOffset - 8); return refresh(); }
+  if (state.historyOffset && !history.rows.length) { state.historyOffset = Math.max(0, state.historyOffset - 8); return refresh(); }
+  $("sourceCount").textContent = `${sources.total} 个音频`; $("historyCount").textContent = `${history.total} 条记录`; $("sourceList").replaceChildren(); $("historyList").replaceChildren();
+  $("sourcePrevious").disabled = state.sourceOffset === 0; $("sourceNext").disabled = sources.nextOffset === null; $("historyPrevious").disabled = state.historyOffset === 0; $("historyNext").disabled = history.nextOffset === null;
+  if (!sources.rows.length) $("sourceList").textContent = $("sourceSearch").value ? "没有找到这个音频，试试别的关键词。" : "选择一个音频开始。音频和结果保存在本房间，不必每次重新选择文件。";
+  for (const source of sources.rows) {
+    const row = document.createElement("article"), label = document.createElement("div"), title = document.createElement("strong"), meta = document.createElement("small"); row.className = "record"; title.textContent = source.name; meta.textContent = `${size(source.size)} · ${new Date(source.created_at).toLocaleDateString("zh-CN")}`; label.append(title, meta);
+    row.append(label, button(state.file?.id === source.id ? "已选择" : "使用", async () => { await selectSource(source); await refresh(); setStatus("已选择音频，选择上方模式后开始处理"); })); $("sourceList").append(row);
+  }
+  if (!history.rows.length) $("historyList").textContent = "还没有分析记录。完成、失败和停止的记录都会保留，可查看或重试。";
+  for (const run of history.rows) {
+    const row = document.createElement("article"), label = document.createElement("div"), title = document.createElement("strong"), meta = document.createElement("small"); row.className = "record"; row.dataset.runId = run.id; title.textContent = `${MODES[run.mode].title} · ${run.source_name}`; meta.textContent = `${statusLabels[run.status]} · ${run.model} · ${new Date(run.created_at).toLocaleString("zh-CN")}`; label.append(title, meta);
+    const buttons = document.createElement("div"); buttons.className = "rowActions"; buttons.append(button("查看", async () => { renderResult(await fullResult(run.id)); $("resultCard").scrollIntoView({ block: "nearest" }); }), button("删除", () => requestDeletion("run", run.id, `${MODES[run.mode].title} · ${run.source_name}`), "textButton")); row.append(label, buttons); $("historyList").append(row);
+  }
+  $("receivedAudio").hidden = !received.length; $("receivedSelect").replaceChildren(); for (const item of received) { const option = document.createElement("option"); option.value = item.id; option.textContent = `${item.name} · ${size(item.size)}`; $("receivedSelect").append(option); } controls();
+}
+async function fullResult(runId) { let value = await model.getResult({ runId, limit: 16000 }), text = value.text; while (value.nextOffset !== null) { value = await model.getResult({ runId, offset: value.nextOffset, limit: 16000 }); text += value.text; } return { ...value, text }; }
 async function refreshModels() {
-  state.models = await window.room.ai.listModels();
-  const preferences = await window.room.storage.get(PREFERENCE_KEY);
-  fillModelSelect(preferences?.profileId);
-  updateRunState();
+  try {
+    const profiles = await room.ai.listModels(), old = $("modelSelect").value, pref = await room.storage.get("audio-analysis-preferences"), selection = (await room.ai.getSelection?.().catch(() => null))?.profileId;
+    state.models = profiles.filter(p => p.supportsAudio === true); $("modelSelect").replaceChildren();
+    for (const profile of state.models) { const option = document.createElement("option"); option.value = profile.id; option.textContent = `${profile.label || profile.model}${profile.ready === false ? "（未就绪）" : ""}`; option.disabled = profile.ready === false; $("modelSelect").append(option); }
+    const available = state.models.filter(p => p.ready !== false); $("modelSelect").value = available.find(p => p.id === old)?.id || available.find(p => p.id === pref?.profileId)?.id || available.find(p => p.id === selection)?.id || available.find(p => p.isDefault)?.id || available[0]?.id || "";
+    $("modelHint").textContent = available.length ? "使用工作台已配置的音频模型，无需在房间输入密钥。录音会发给所选模型。" : "尚无就绪的音频模型。请在工作台“AI 能力中心”启用支持音频输入的模型；目录外模型可勾选“支持音频输入”。试听、历史与导出仍可使用。";
+  } catch (error) { state.models = []; $("modelHint").textContent = `模型列表暂不可用：${error.message}。请配置或授权后点“刷新模型”。历史与文件仍然保留。`; } controls();
 }
-
 async function pickAudio() {
-  const handle = await window.room.files.openBinary({ extensions: AUDIO_EXTENSIONS, maxBytes: state.maxAudioBytes });
-  if (!handle) return;
-  try {
-    if (handle.size > state.maxAudioBytes) {
-      showToast(`音频文件超过 ${Math.round(state.maxAudioBytes / 1024 / 1024)} MiB，请截取较短的片段`, true);
-      return;
-    }
-    if (handle.size < 12) {
-      showToast("音频文件内容无效", true);
-      return;
-    }
-    const data = new Uint8Array(handle.size);
-    const maxChunk = Math.min(handle.maxChunkBytes || 256 * 1024, 256 * 1024);
-    let offset = 0;
-    while (offset < handle.size) {
-      const part = await window.room.files.readBinary(handle.token, { offset, length: Math.min(maxChunk, handle.size - offset) });
-      const chunk = part.data instanceof Uint8Array ? part.data : new Uint8Array(part.data);
-      if (part.nextOffset <= offset || part.nextOffset > handle.size || chunk.length !== part.nextOffset - offset) {
-        throw new Error("音频文件读取未完成，请重新选择");
-      }
-      data.set(chunk, offset);
-      offset = part.nextOffset;
-    }
-    state.file = { name: handle.name, size: handle.size, type: handle.type, data };
-    elements.fileName.textContent = handle.name;
-    elements.fileMeta.textContent = `${formatSize(handle.size)} · 将交给所选模型直接听取`;
-    updateRunState();
-    setStatus(`已选择 ${handle.name}，${MODES[state.mode].runLabel.includes("转写") ? "可以开始转写" : "可以开始分析"}。`);
-  } finally {
-    await window.room.files.closeBinary(handle.token).catch(() => {});
+  const handle = await room.files.openBinary({ extensions: AUDIO_EXTENSIONS, maxBytes: state.maxAudioBytes }); if (!handle) { setStatus("已取消选择，原音频仍然保留"); return; }
+  const source = await model.importHandle({ ...handle, read: (offset, length) => room.files.readBinary(handle.token, { offset, length }), close: () => room.files.closeBinary(handle.token) });
+  await selectSource(source); state.sourceOffset = 0; await refresh(); setStatus("音频已保存，可试听或开始处理");
+}
+async function runAnalysis(input, context = {}) {
+  if (model.running) throw Error("已有音频正在处理，请等待或先停止");
+  setStatus(`正在${input.mode === "music" ? "分析音乐" : "转写会议"}，可以随时停止。此前的结果仍保存在历史中。`);
+  try { const saved = await model.run(input, context); renderResult(saved); setStatus("处理完成，结果已保存在历史记录中"); return saved; }
+  catch (error) { const newest = (await model.listRuns({ limit: 1 })).rows[0]; if (newest && newest.source_id === input.sourceId && newest.mode === input.mode) renderResult(await fullResult(newest.id)); throw error; }
+  finally { pendingChunk = null; clearTimeout(chunkTimer); chunkTimer = null; await refresh(); controls(); }
+}
+$("pickButton").onclick = () => void ui(pickAudio);
+$("runButton").onclick = () => { if (busy || model.running || !state.file) return; void ui(() => runAnalysis({ sourceId: state.file.id, mode: state.mode, profileId: $("modelSelect").value })); };
+$("retryButton").onclick = () => { if (!state.run || model.running) return; const run = state.run; void ui(() => runAnalysis({ sourceId: run.source_id, mode: run.mode, profileId: $("modelSelect").value })); };
+$("stopButton").onclick = () => { void model.stop().then(() => setStatus("正在停止，已生成的文字会保存为草稿……")).catch(error => setStatus(error.message, true)); };
+for (const [id, mode] of [["modeMusic", "music"], ["modeMeeting", "meeting"]]) $(id).onclick = () => { if (model.running) return; applyMode(mode); void room.storage.set("audio-analysis-preferences", { mode, profileId: $("modelSelect").value }).catch(error => setStatus(error.message, true)); };
+$("modelSelect").onchange = () => { controls(); void room.storage.set("audio-analysis-preferences", { mode: state.mode, profileId: $("modelSelect").value }).catch(error => setStatus(error.message, true)); };
+$("refreshModels").onclick = () => void ui(refreshModels);
+$("clearButton").onclick = () => { renderResult(null); setStatus("结果已收起，仍可从历史记录查看"); };
+$("exportButton").onclick = () => void ui(async () => { if (!state.run) return; const output = await model.markdown(state.run.id, state.run.status !== "completed"), saved = await room.files.exportText(output.name, output.text); setStatus(saved ? `${output.name} 已导出` : "已取消导出，结果仍然保留"); });
+$("listenButton").onclick = () => void ui(async () => { if (!state.file) return; const loaded = await model.readBytes(state.file.id); resetPlayer(); sourceUrl = URL.createObjectURL(new Blob([loaded.data], { type: loaded.source.mime_type })); $("audioPlayer").src = sourceUrl; $("audioPlayer").hidden = false; setStatus("音频已载入播放器，点击播放试听；试听不调用 AI"); });
+$("audioPlayer").onerror = () => setStatus("当前设备无法播放这个音频格式；仍可尝试交给支持该格式的音频模型处理。", true);
+function requestDeletion(type, id, name) { deletion = { type, id }; $("deleteAudioTitle").textContent = type === "run" ? "删除这一条处理记录？" : "删除音频与处理记录？"; $("deleteAudioName").textContent = name; $("deleteAudioHelp").textContent = type === "run" ? "只删除这条结果，音频与其他记录保留。已导出的文件不受影响。" : "删除本房间保存的音频及其所有处理记录，原始文件不受影响。已导出的文件仍会保留。"; $("deleteAudioDialog").showModal(); }
+$("removeAudioButton").onclick = () => { if (state.file) requestDeletion("source", state.file.id, state.file.name); };
+$("cancelDeleteAudio").onclick = () => $("deleteAudioDialog").close();
+$("confirmDeleteAudio").onclick = () => void ui(async () => { if (!deletion) return; const { type, id } = deletion; if (type === "run") { await model.removeRun(id); if (state.run?.id === id) renderResult(null); } else { await model.removeSource(id); if (state.file?.id === id) await selectSource(null); if (state.run?.source_id === id) renderResult(null); } deletion = null; $("deleteAudioDialog").close(); await refresh(); setStatus(type === "run" ? "这条结果已删除，原音频保留" : "音频及其处理记录已删除"); });
+$("importReceived").onclick = () => void ui(async () => { await selectSource(await model.importArtifact($("receivedSelect").value)); await refresh(); setStatus("已接收管家传入的音频"); });
+for (const [id, field, delta] of [["sourcePrevious", "sourceOffset", -8], ["sourceNext", "sourceOffset", 8], ["historyPrevious", "historyOffset", -8], ["historyNext", "historyOffset", 8]]) $(id).onclick = () => { state[field] = Math.max(0, state[field] + delta); void refresh().catch(error => setStatus(error.message, true)); };
+$("sourceSearch").oninput = () => { state.sourceOffset = 0; void refresh().catch(error => setStatus(error.message, true)); }; $("historyMode").onchange = () => { state.historyOffset = 0; void refresh().catch(error => setStatus(error.message, true)); };
+ready = (async () => {
+  busy = true; controls(); const info = await room.getInfo(), limit = Number(info.limits?.aiMediaBytes); if (Number.isSafeInteger(limit) && limit > 0) state.maxAudioBytes = Math.min(state.maxAudioBytes, limit);
+  model = await AudioCore.create({ db: room.db, blobs: room.blobs, ai: room.ai, maxBytes: state.maxAudioBytes,
+    onChange: () => { if (model) { controls(); void refresh().catch(error => setStatus(error.message, true)); } },
+    onChunk: run => { pendingChunk = run; if (!chunkTimer) chunkTimer = setTimeout(() => { chunkTimer = null; if (pendingChunk) renderResult(pendingChunk); }, 100); }
+  }).init();
+  const pref = await room.storage.get("audio-analysis-preferences"); applyMode(pref?.mode === "meeting" ? "meeting" : "music");
+  const sourceId = await room.storage.get("audio.last-source"), sources = await model.listSources({ limit: 1 }); await selectSource((sourceId ? await model.getSource(sourceId).catch(() => null) : null) || sources.rows[0] || null);
+  const history = await model.listRuns({ limit: 1 }); if (history.rows[0]) renderResult(await fullResult(history.rows[0].id)); await refreshModels(); await refresh();
+  if (room.actions) {
+    await room.actions.register("list-models", async () => { await refreshModels(); return { models: state.models.map(({ id, label, model, ready, isDefault }) => ({ id, label, model, ready, isDefault })), maxAudioBytes: state.maxAudioBytes }; });
+    await room.actions.register("list-audio", async input => ({ ...await model.listSources(input), receivedArtifacts: await model.receivedArtifacts() }));
+    await room.actions.register("import-audio", async ({ artifactId }) => { const source = await model.importArtifact(artifactId); if (!model.running) await selectSource(source); await refresh(); return source; });
+    await room.actions.register("analyze", async (input, context) => { const run = await runAnalysis(input, context); return model.publish(run.id); });
+    await room.actions.register("list-results", input => model.listRuns(input));
+    await room.actions.register("get-result", input => model.getResult(input));
+    await room.actions.register("export", ({ runId, allowIncomplete }) => model.publish(runId, allowIncomplete));
+    await room.actions.register("remove-result", async ({ runId }) => { const result = await model.removeRun(runId); if (state.run?.id === runId) renderResult(null); await refresh(); return result; });
+    await room.actions.register("remove-audio", async ({ sourceId }) => { const result = await model.removeSource(sourceId); if (state.file?.id === sourceId) await selectSource(null); if (state.run?.source_id === sourceId) renderResult(null); await refresh(); return result; });
   }
-}
-
-async function runAnalysis() {
-  if (!state.file || state.running) return;
-  const profileId = selectedProfileId();
-  if (!profileId) return;
-  const mode = MODES[state.mode];
-  state.running = true;
-  state.resultMarkdown = "";
-  elements.resultCard.hidden = false;
-  elements.resultText.textContent = "";
-  updateRunState();
-  setStatus(`已把 ${state.file.name} 发给模型，${state.mode === "meeting" ? "转写可能需要几分钟" : "正在分析"}……`);
-  try {
-    const result = await window.room.ai.generate(mode.prompt, {
-      profileId,
-      audio: [{ data: new Uint8Array(state.file.data) }],
-      maxTokens: mode.maxTokens,
-      timeoutMs: mode.timeoutMs,
-      onChunk: (delta, full) => {
-        state.resultMarkdown = full;
-        elements.resultText.textContent = full;
-      }
-    });
-    state.resultMarkdown = result.text;
-    elements.resultText.textContent = result.text;
-    setStatus(`完成 · 模型 ${result.model}${result.usage?.totalTokens != null ? ` · ${result.usage.totalTokens} Token` : ""}`);
-    showToast(`${state.file.name} 处理完成`);
-  } catch (error) {
-    setStatus(`处理失败：${error.message}`, true);
-    showToast(error.message, true);
-  } finally {
-    state.running = false;
-    updateRunState();
-  }
-}
-
-async function exportMarkdown() {
-  if (!state.resultMarkdown) {
-    showToast("还没有可导出的内容", true);
-    return;
-  }
-  const header = `# 会议记录\n\n- 来源音频：${state.file?.name ?? "未知"}\n- 导出时间：${new Date().toLocaleString("zh-CN")}\n\n---\n\n`;
-  const saved = await window.room.files.exportText("会议记录.md", header + state.resultMarkdown);
-  if (saved) showToast("会议记录已导出");
-}
-
-async function savePreferences() {
-  await window.room.storage.set(PREFERENCE_KEY, { profileId: selectedProfileId(), mode: state.mode });
-}
-
-async function initialize() {
-  const info = await window.room.getInfo();
-  const hostLimit = Number(info?.limits?.aiMediaBytes);
-  if (Number.isSafeInteger(hostLimit) && hostLimit > 0) state.maxAudioBytes = Math.min(MAX_AUDIO_BYTES, hostLimit);
-  const preferences = await window.room.storage.get(PREFERENCE_KEY).catch(() => null);
-  applyMode(preferences?.mode === "meeting" ? "meeting" : "music");
-  await refreshModels();
-  elements.modelSelect.addEventListener("change", () => { savePreferences().catch(() => {}); updateRunState(); });
-  elements.modeMusic.addEventListener("click", () => { applyMode("music"); savePreferences().catch(() => {}); });
-  elements.modeMeeting.addEventListener("click", () => { applyMode("meeting"); savePreferences().catch(() => {}); });
-  elements.pickButton.addEventListener("click", () => { pickAudio().catch((error) => showToast(error.message, true)); });
-  elements.runButton.addEventListener("click", () => { runAnalysis().catch((error) => showToast(error.message, true)); });
-  elements.exportButton.addEventListener("click", () => { exportMarkdown().catch((error) => showToast(error.message, true)); });
-  elements.clearButton.addEventListener("click", () => {
-    state.resultMarkdown = "";
-    elements.resultCard.hidden = true;
-    setStatus("");
-  });
-  state.detachModelListener = window.room.ai.onModelsChanged(() => { refreshModels().catch(() => {}); });
-  document.documentElement.dataset.roomReady = "true";
-}
-
-initialize().catch((error) => {
-  document.documentElement.dataset.roomError = String(error?.message || error);
-  setStatus(`初始化失败：${error?.message || error}`, true);
-});
-
-window.addEventListener("beforeunload", () => {
-  state.detachModelListener?.();
-});
+  room.ai.onModelsChanged?.(() => { if (!model.running) void refreshModels(); }); busy = false; controls(); document.documentElement.dataset.roomReady = "true";
+})().catch(error => { document.documentElement.dataset.roomError = error.message; setStatus(`初始化失败：${error.message}。请重新打开房间重试，已有数据不会自动删除。`, true); throw error; });
+ready.catch(() => {});
+window.addEventListener("beforeunload", () => { resetPlayer(); clearTimeout(chunkTimer); });

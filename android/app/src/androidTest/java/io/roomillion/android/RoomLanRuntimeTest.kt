@@ -54,7 +54,7 @@ class RoomLanRuntimeTest {
             assertTrue(runCatching { permissions.save(room, RoomGrants(pick = true)) }.isFailure)
             permissions.save(room, RoomGrants(host = true, join = true))
             instrumentation.runOnMainSync {
-                (find(activity.window.decorView) { it is Button && it.text.toString() == "返回房间列表" } as Button).performClick()
+                RoomTestNavigation.click(activity, "返回房间列表")
                 (find(activity.window.decorView) { it is Button && it.text.toString().contains(room.name) } as Button).performClick()
             }
             view = find(activity.window.decorView) { it is WebView } as WebView
@@ -77,7 +77,7 @@ class RoomLanRuntimeTest {
             assertTrue((0 until events.length()).any { events.getJSONObject(it).optJSONObject("data")?.optString("note") == "房间页面到原生客户端" })
             val active = MainActivity::class.java.getDeclaredField("runtime").apply { isAccessible = true }.get(activity) as RoomRuntime
             runtime = active
-            instrumentation.runOnMainSync { (find(activity.window.decorView) { it is Button && it.text.toString() == "返回房间列表" } as Button).performClick() }
+            instrumentation.runOnMainSync { RoomTestNavigation.click(activity, "返回房间列表") }
             assertFalse(active.multiplayerStatus().optBoolean("connected"))
         } finally {
             client.close()

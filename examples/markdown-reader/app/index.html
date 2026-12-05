@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Markdown 阅读器</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="/_modules/security.sanitize@1/purify.min.js"></script>
+  <script defer src="/_modules/document.markdown@1/marked.umd.js"></script>
+  <script defer src="/_modules/diagram.mermaid@1/mermaid.min.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="toolbar">
+    <button id="openFileButton" type="button" title="打开单个 Markdown 文件">打开文件</button>
+    <button id="openFolderButton" type="button" title="选择文件夹，原位阅读与保存其中的 Markdown">打开文件夹</button>
+    <select id="fileSelect" hidden aria-label="文件夹中的 Markdown 文件"></select>
+    <span id="fileName" class="fileName">未打开文件</span>
+    <span class="spacer"></span>
+    <button id="saveButton" type="button" class="saveButton" disabled title="保存修改（Ctrl+S）；来自文件夹的文件原位保存，单个文件另存">保存</button>
+    <button id="viewToggle" type="button" class="viewToggle" title="切换渲染视图与源码视图">源码视图</button>
+  </header>
+  <main class="surface">
+    <div id="renderArea" class="markdown-body"></div>
+    <textarea id="sourceEditor" class="sourceEditor" spellcheck="false" hidden aria-label="Markdown 源码"></textarea>
+  </main>
+  <footer id="statusLine" class="statusLine"></footer>
+
+</body>
+</html>

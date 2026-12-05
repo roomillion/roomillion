@@ -91,6 +91,8 @@ function normalizeRoomAiImages(images) {
 
 function hasPermission(room, domain, value) {
   const permission = room.grantedPermissions?.[domain];
+  if (domain === "schedules") return Array.isArray(permission) && (!value || permission.includes(value));
+  if (domain === "media") return Array.isArray(permission) && (!value || permission.includes(value));
   if (domain === "multiplayer") return Array.isArray(permission) && (!value || permission.includes(value));
   if (domain === "database") return permission === "private";
   if (domain === "files") return Array.isArray(permission) && permission.includes(value);
@@ -115,6 +117,7 @@ function registerIpcHandlers({
   roomAgent,
   roomActions,
   workbenchAssistant,
+  scheduler,
   largeText,
   networkService,
   credentialService,
@@ -125,6 +128,8 @@ function registerIpcHandlers({
   environment,
   storageLocation,
   takePendingRoomImports = () => [],
+  takePendingOpenRoomRequests = () => [],
+  createRoomShortcut,
   dialogApi = dialog,
   fileAccess,
   blobService,
@@ -262,6 +267,28 @@ function registerIpcHandlers({
     if (!workbenchAssistant || !roomActions) throw new Error("工作台助手尚未初始化");
     return workbenchAssistant;
   };
+  const scheduleOwner = (event, workbench) => {
+    if (!scheduler) throw new Error("定时任务服务尚未初始化");
+    if (event.senderFrame && event.sender.mainFrame && event.senderFrame !== event.sender.mainFrame) throw new Error("定时任务只能由主页面调用");
+    if (workbench) { requireWorkbench(event); return "workbench"; }
+    const room = requireRoom(event);
+    if (!hasPermission(room, "schedules", "manage")) throw new Error("房间没有定时任务权限，请在房间设置授权");
+    return `room:${room.id}`;
+  };
+  for (const prefix of ["workbench", "room"]) {
+    handle(`${prefix}:scheduleList`, event => scheduler.list(scheduleOwner(event, prefix === "workbench")));
+    handle(`${prefix}:scheduleCreate`, (event, input) => scheduler.create(scheduleOwner(event, prefix === "workbench"), input));
+    handle(`${prefix}:scheduleUpdate`, (event, id, patch) => scheduler.update(scheduleOwner(event, prefix === "workbench"), id, patch));
+    handle(`${prefix}:scheduleRemove`, (event, id) => scheduler.remove(scheduleOwner(event, prefix === "workbench"), id));
+    handle(`${prefix}:scheduleRunNow`, (event, id) => scheduler.runNow(scheduleOwner(event, prefix === "workbench"), id));
+    handle(`${prefix}:scheduleCancel`, (event, id) => scheduler.cancel(scheduleOwner(event, prefix === "workbench"), id));
+  }
+  handle("workbench:scheduleMeta", async event => {
+    scheduleOwner(event, true);
+    const rooms = await roomActions.catalog();
+    return { rooms: await Promise.all(rooms.map(async room => ({ ...room, actions: (await roomActions.definitions(room.id)).actions }))), profiles: aiService.listPublicProfiles(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, notice: "工作台需保持运行，可以常驻后台。电脑关机、休眠或完全退出时不执行；恢复后错过的任务合并补跑一次。正在执行的任务不会重叠，失败后自动暂停。" };
+  });
+  handle("workbench:scheduleHealth", event => { scheduleOwner(event, true); return { error: scheduler.error }; });
   handle("room:actionRegister", (event, ids) => { const room = requireRoom(event); if (!roomActions) throw new Error("房间操作服务不可用"); return roomActions.register(room.id, event.sender, ids); });
   handle("room:actionReply", (event, payload) => { const room = requireRoom(event); if (!roomActions) throw new Error("房间操作服务不可用"); return roomActions.receive(room.id, event.sender, payload); });
   handle("workbench:assistantList", event => requireAssistant(event).list());
@@ -320,6 +347,7 @@ function registerIpcHandlers({
     requireWorkbench(event);
     return {
       rooms: roomStore.listRooms(),
+      roomInstances: roomStore.listRoomInstances?.() || [],
       provider: aiService.getPublicProfile(),
       aiProfiles: aiService.listPublicProfiles(),
       aiUtilityProfiles: aiCapabilityService?.getPublicState?.() || {},
@@ -385,6 +413,16 @@ function registerIpcHandlers({
     requireWorkbench(event);
     return takePendingRoomImports();
   });
+  handle("workbench:takePendingOpenRoomRequests", async (event) => {
+    requireWorkbench(event);
+    return takePendingOpenRoomRequests();
+  });
+  handle("workbench:createRoomShortcut", async (event, roomId) => {
+    requireWorkbench(event);
+    if (typeof roomId !== "string" || !roomId.trim()) throw new Error("房间 ID 无效");
+    if (typeof createRoomShortcut !== "function") throw new Error("桌面快捷方式功能不可用");
+    return createRoomShortcut(roomId.trim());
+  });
   handle("workbench:inspectExample", async (event, exampleId) => {
     requireWorkbench(event);
     const example = examplePackages.find(item => item.id === exampleId);
@@ -414,6 +452,46 @@ function registerIpcHandlers({
     multiplayer.closeRoom(roomId);
     await closeExportStreams(roomId);
     roomViews.close(roomId);
+    await database.closeRoom(roomId);
+    await blobs.closeRoom(roomId);
+    return true;
+  });
+  const notifyRoomInstances = () => {
+    const windows = agentWindows ? agentWindows.getWorkbenchWindows() : [mainWindow];
+    for (const window of windows) if (!window.isDestroyed()) window.webContents.send("workbench:roomInstancesChanged", {
+      rooms: roomStore.listRooms(), instances: roomStore.listRoomInstances()
+    });
+  };
+  handle("workbench:openAnotherRoom", async (event, roomId) => {
+    requireWorkbench(event);
+    const room = await roomStore.createRoomInstance(roomId);
+    const selection = aiService.getRoomModelSelection?.(roomId);
+    if (selection?.source === "room" && selection.profileId) await aiService.selectRoomModel(room.id, selection.profileId);
+    for (const [slot, profileId] of Object.entries(aiService.getRoomModelSlots?.(roomId) || {})) await aiService.selectRoomModelSlot(room.id, slot, profileId);
+    notifyRoomInstances();
+    return room;
+  });
+  handle("workbench:renameRoomPage", async (event, roomId, title) => {
+    requireWorkbench(event);
+    const room = await roomStore.renameRoomPage(roomId, title);
+    roomViews.detachedWindows?.get(roomId)?.window?.setTitle?.(`${room.pageName || room.name} · 千万间`);
+    notifyRoomInstances();
+    return room;
+  });
+  handle("workbench:deleteRoomInstance", async (event, roomId) => {
+    requireWorkbench(event);
+    const room = roomStore.getRoom(roomId);
+    if (!room?.sourceRoomId) throw new Error("只能删除多开页面");
+    const choice = await dialogApi.showMessageBox(mainWindow, { type: "question", title: "删除这一份", message: `删除“${room.pageName}”及它保存的内容？`, detail: "只删除这一份，不影响原房间和其他页面。", buttons: ["取消", "删除"], defaultId: 0, cancelId: 0 });
+    if (choice.response !== 1) return false;
+    roomViews.close(roomId);
+    await database.closeRoom(roomId);
+    await blobs.closeRoom(roomId);
+    await largeText.closeRoom(roomId);
+    binaryFiles.closeRoom(roomId); networkService.closeRoom(roomId); multiplayer.closeRoom(roomId);
+    await closeExportStreams(roomId);
+    await roomStore.deleteRoomInstance(roomId);
+    notifyRoomInstances();
     return true;
   });
   handle("workbench:detachRoom", async (event, roomId, options = {}) => {
@@ -586,7 +664,13 @@ function registerIpcHandlers({
   handle("workbench:setRoomPermissions", async (event, roomId, selectedKeys) => {
     requireWorkbench(event);
     const result = await roomStore.setRoomPermissions(roomId, selectedKeys);
-    multiplayer.closeUnauthorized(roomId, roomStore.getRoom(roomId)?.grantedPermissions?.multiplayer || []);
+    const sourceId = roomStore.getSourceRoomId?.(roomId) || roomId;
+    for (const id of [sourceId, ...(roomStore.listRoomInstances?.(sourceId) || []).map(item => item.id)]) {
+      multiplayer.closeUnauthorized(id, roomStore.getRoom(id)?.grantedPermissions?.multiplayer || []);
+      notifyNetworkStatusChanged(id);
+      roomBrowser?.handlePermissionsChanged(id);
+      roomViews.handlePermissionsChanged?.(id);
+    }
     await recordEvent("room.permissions", { roomId, selectedKeys });
     notifyRoomsChanged();
     notifyNetworkStatusChanged(roomId);
@@ -595,14 +679,18 @@ function registerIpcHandlers({
   });
   handle("workbench:getRoomHistory", async (event, roomId) => {
     requireWorkbench(event);
+    roomId = roomStore.getSourceRoomId?.(roomId) || roomId;
     return gitService.listHistory(roomId);
   });
   handle("workbench:createCheckpoint", async (event, roomId, label) => {
     requireWorkbench(event);
+    roomId = roomStore.getSourceRoomId?.(roomId) || roomId;
     return gitService.captureRoom(roomId, label, { kind: "manual" });
   });
   handle("workbench:restoreCheckpoint", async (event, roomId, checkpointId) => {
     requireWorkbench(event);
+    roomId = roomStore.getSourceRoomId?.(roomId) || roomId;
+    await roomStore.beforeProgramChange?.(roomId);
     roomViews.close(roomId);
     const result = await gitService.restoreCheckpoint(roomId, checkpointId);
     await recordEvent("room.restore-checkpoint", { roomId, checkpointId });
@@ -701,6 +789,7 @@ function registerIpcHandlers({
     return restored;
   });
   const uninstallRoom = async (roomId) => {
+    if (roomStore.getRoom(roomId)?.sourceRoomId) throw new Error("多开页面请使用“删除这一份”，卸载房间会影响全部页面");
     const room = roomStore.getRoom(roomId);
     if (!room) return { uninstalled: false, missing: true };
     roomViews.hide();
@@ -716,6 +805,14 @@ function registerIpcHandlers({
     });
     if (choice.response === 0) return { uninstalled: false, canceled: true };
     const deleteData = choice.response === 2;
+    for (const instance of roomStore.listRoomInstances?.(roomId) || []) {
+      roomViews.close(instance.id);
+      await database.closeRoom(instance.id);
+      await blobs.closeRoom(instance.id);
+      await largeText.closeRoom(instance.id);
+      binaryFiles.closeRoom(instance.id); networkService.closeRoom(instance.id); multiplayer.closeRoom(instance.id);
+      await closeExportStreams(instance.id);
+    }
     await roomAgent.unlinkRoom(roomId);
     if (deleteData && room.permissions?.browser?.includes("navigate")) await roomBrowser.clearPersistentData(roomId);
     roomViews.close(roomId);
@@ -980,7 +1077,10 @@ function registerIpcHandlers({
     return report;
   });
 
-  handle("room:getInfo", async (event) => requireRoom(event));
+  handle("room:getInfo", async (event) => {
+    const room = requireRoom(event);
+    return room.sourceRoomId ? { ...room, id: room.sourceRoomId, instanceId: room.id } : room;
+  });
   for (const method of ["create", "list", "upsert", "search", "remove", "drop"]) {
     handle(`room:vector:${method}`, async (event, ...args) => {
       const room = requireRoom(event);
@@ -1217,6 +1317,16 @@ function registerIpcHandlers({
     const room = requireRoom(event);
     return credentialService?.listForRoom?.(room) || [];
   });
+  handle("room:credentialSet", async (event, input) => {
+    const room = requireRoom(event);
+    if (!credentialService) throw new Error("凭据服务不可用");
+    return credentialService.setForRoom(room, input);
+  });
+  handle("room:credentialRemove", async (event, alias) => {
+    const room = requireRoom(event);
+    if (!credentialService) throw new Error("凭据服务不可用");
+    return credentialService.removeForRoom(room, alias);
+  });
   handle("room:multiplayerGetStatus", async event => { requireMultiplayer(event); return multiplayer.getStatus(multiplayerOwner(event)); });
   const enterMultiplayer = async (event, options, mode) => {
     const room = requireMultiplayer(event, mode === "create" ? "host" : "join");
@@ -1226,7 +1336,7 @@ function registerIpcHandlers({
       event.sender.once("destroyed", onDestroyed);
       multiplayerOwners.set(owner, { sender: event.sender, onDestroyed });
     }
-    try { return await multiplayer[mode](owner, room, options); }
+    try { return await multiplayer[mode](owner, { ...room, id: room.sourceRoomId || room.id, runtimeId: room.id }, options); }
     catch (error) {
       if (!multiplayer.getStatus(owner).role) {
         const registered = multiplayerOwners.get(owner);
@@ -1305,6 +1415,7 @@ function registerIpcHandlers({
   });
   handle("room:networkRead", async (event, token, options = {}) => networkService.read(requireRoom(event), token, options));
   handle("room:networkClose", async (event, token) => networkService.close(requireRoom(event), token));
+  handle("room:networkCancel", async (event, requestId) => networkService.cancel(requireRoom(event), requestId));
   handle("room:browserGetState", async (event) => {
     const room = requireRoom(event);
     return roomBrowser.getState(room.id);
@@ -1343,6 +1454,14 @@ function registerIpcHandlers({
     const room = requireRoom(event);
     return roomBrowser.navigationAction(room.id, tabId, "stop");
   });
+  const requireBrowserReader = event => {
+    if(event.senderFrame && event.sender.mainFrame && event.senderFrame!==event.sender.mainFrame)throw new Error("网页读取只能由房间主页面调用");
+    return requireRoom(event);
+  };
+  handle("room:browserReadPage", (event, tabId, options={}) => roomBrowser.readPage(requireBrowserReader(event).id,tabId,options));
+  handle("room:browserFollowLink", (event, tabId, snapshotId, index) => roomBrowser.followLink(requireBrowserReader(event).id,tabId,snapshotId,index));
+  handle("room:browserDownloadLink", (event, tabId, snapshotId, index) => roomBrowser.downloadLink(requireBrowserReader(event).id,tabId,snapshotId,index));
+  handle("room:browserFindInPage", (event, tabId, text, options={}) => roomBrowser.findInPage(requireBrowserReader(event).id,tabId,text,options));
   handle("room:browserSetViewport", async (event, bounds) => {
     const room = requireRoom(event);
     return roomBrowser.setViewport(room.id, bounds);

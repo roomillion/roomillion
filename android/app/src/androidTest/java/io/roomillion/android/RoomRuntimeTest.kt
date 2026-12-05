@@ -243,9 +243,7 @@ class RoomRuntimeTest {
                 if (pass == 0) evaluate(webView, "document.cookie='$cookieName=secret; SameSite=Lax'; 'written'")
                 assertTrue("房间不应读到持久 Cookie", !evaluate(webView, "document.cookie").contains(cookieName))
                 instrumentation.runOnMainSync {
-                    val back = find(activity.window.decorView) { it is Button && it.text.toString() == "返回房间列表" } as Button?
-                    assertNotNull(back)
-                    back!!.performClick()
+                    RoomTestNavigation.click(activity, "返回房间列表")
                 }
             }
         } finally { instrumentation.runOnMainSync { activity.finish() } }
@@ -335,9 +333,7 @@ class RoomRuntimeTest {
                     assertNotNull("第 ${cycle + 1} 次打开缺少房间入口", open)
                     open!!.performClick()
                     assertNotNull("第 ${cycle + 1} 次打开缺少 WebView", find(activity.window.decorView) { it is WebView })
-                    val back = find(activity.window.decorView) { it is Button && it.text.toString() == "返回房间列表" } as Button?
-                    assertNotNull("第 ${cycle + 1} 次关闭缺少返回入口", back)
-                    back!!.performClick()
+                    RoomTestNavigation.click(activity, "返回房间列表")
                     assertTrue("第 ${cycle + 1} 次关闭后仍附着房间 WebView", find(activity.window.decorView) { it is WebView } == null)
                 }
             }
@@ -378,9 +374,7 @@ class RoomRuntimeTest {
             evaluate(webView, "window.__modelChanges=0;window.__pageMarker='retained';window.room.ai.onModelsChanged(()=>window.__modelChanges++)")
             waitForActivityFocus(activity)
             instrumentation.runOnMainSync {
-                val switch = find(activity.window.decorView) { it is Button && it.text.toString() == "切换默认 AI" } as Button?
-                assertNotNull(switch)
-                switch!!.performClick()
+                RoomTestNavigation.click(activity, "切换默认 AI")
             }
             instrumentation.waitForIdleSync()
             val picker = activity.activeRoomModelPicker
@@ -641,9 +635,7 @@ class RoomRuntimeTest {
             assertEquals("true", evaluate(inventory, "!document.getElementById('output').hidden && document.getElementById('output').textContent.trim().length > 20"))
             assertEquals("false", evaluate(inventory, "document.documentElement.outerHTML.includes(${JSONObject.quote(credential)})"))
             instrumentation.runOnMainSync {
-                val back = find(current.window.decorView) { it is Button && it.text.toString() == "返回房间列表" } as Button?
-                assertNotNull(back)
-                back!!.performClick()
+                RoomTestNavigation.click(current, "返回房间列表")
             }
             val meeting = openRoom("会议行动项")
             waitFor(meeting, "document.querySelector('#actions .empty, #actions .action') !== null", "true")
@@ -735,17 +727,19 @@ class RoomRuntimeTest {
             assertNotNull(view)
             waitFor(view!!, "typeof window.DocumentCore", "object")
             waitFor(view, "document.documentElement.dataset.roomReady", "true")
+            // The document library deliberately survives activity and test restarts.
+            val initialDocuments = evaluate(view, "Number(document.getElementById('documentCount').textContent)").toInt()
             val pdfPicker = picker(Intent.ACTION_OPEN_DOCUMENT, pdf)
             evaluate(view, "document.getElementById('openFile').click()")
             Thread.sleep(500)
             assertTrue("文件选择监视器未触发：${evaluate(view, "document.getElementById('readerStatus').textContent+'; busy='+document.getElementById('openFile').disabled")}", pdfPicker.hits > 0)
-            waitFor(view, "document.getElementById('documentCount').textContent+' | '+document.getElementById('readerStatus').textContent", "1 |")
+            waitFor(view, "Number(document.getElementById('documentCount').textContent)===${initialDocuments + 1}", "true")
             waitFor(view, "document.querySelector('#preview canvas.pdfCanvas') !== null", "true")
             assertTrue(pdfPicker.hits > 0)
             instrumentation.removeMonitor(pdfPicker)
             val markdownPicker = picker(Intent.ACTION_OPEN_DOCUMENT, markdown)
             evaluate(view, "document.getElementById('openFile').click()")
-            waitFor(view, "document.getElementById('documentCount').textContent+' | '+document.getElementById('readerStatus').textContent", "2 |")
+            waitFor(view, "Number(document.getElementById('documentCount').textContent)===${initialDocuments + 2}", "true")
             waitFor(view, "document.querySelector('#preview .paper')?.innerText.includes('正文内容')", "true")
             assertTrue(markdownPicker.hits > 0)
             instrumentation.removeMonitor(markdownPicker)
@@ -759,7 +753,7 @@ class RoomRuntimeTest {
             waitFor(view, "!document.getElementById('openFile').disabled", "true")
             val wordPicker = picker(Intent.ACTION_OPEN_DOCUMENT, word)
             evaluate(view, "document.getElementById('openFile').click()")
-            waitFor(view, "document.getElementById('documentCount').textContent", "3")
+            waitFor(view, "Number(document.getElementById('documentCount').textContent)===${initialDocuments + 3}", "true")
             waitFor(view, "document.getElementById('preview').innerText.includes('安卓 Word 中文正文')", "true")
             assertTrue(wordPicker.hits > 0)
             instrumentation.removeMonitor(wordPicker)
@@ -774,7 +768,7 @@ class RoomRuntimeTest {
             waitFor(view, "!document.getElementById('openFile').disabled", "true")
             val sheetPicker = picker(Intent.ACTION_OPEN_DOCUMENT, sheet)
             evaluate(view, "document.getElementById('openFile').click()")
-            waitFor(view, "document.getElementById('documentCount').textContent", "4")
+            waitFor(view, "Number(document.getElementById('documentCount').textContent)===${initialDocuments + 4}", "true")
             waitFor(view, "document.getElementById('preview').innerText.includes('安卓表格')", "true")
             assertTrue(sheetPicker.hits > 0)
             instrumentation.removeMonitor(sheetPicker)
@@ -783,7 +777,7 @@ class RoomRuntimeTest {
             waitFor(view, "!document.getElementById('openFile').disabled", "true")
             val slidesPicker = picker(Intent.ACTION_OPEN_DOCUMENT, slides)
             evaluate(view, "document.getElementById('openFile').click()")
-            waitFor(view, "document.getElementById('documentCount').textContent", "5")
+            waitFor(view, "Number(document.getElementById('documentCount').textContent)===${initialDocuments + 5}", "true")
             waitFor(view, "document.getElementById('preview').innerText.includes('安卓幻灯片第一页')", "true")
             assertTrue(slidesPicker.hits > 0)
             instrumentation.removeMonitor(slidesPicker)
@@ -909,9 +903,7 @@ class RoomRuntimeTest {
             waitFor(view, "window.__grant", "没有 AI 权限")
             assertTrue(!RoomPermissionStore(target).read(installed)!!.ai)
             instrumentation.runOnMainSync {
-                val back = find(activity.window.decorView) { it is Button && it.text.toString() == "返回房间列表" } as Button?
-                assertNotNull(back)
-                back!!.performClick()
+                RoomTestNavigation.click(activity, "返回房间列表")
             }
             waitForActivityFocus(activity)
             instrumentation.runOnMainSync {

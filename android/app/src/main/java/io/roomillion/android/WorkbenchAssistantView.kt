@@ -18,7 +18,9 @@ import java.util.concurrent.Executors
 /** Trusted Pi page with a distinct origin; no assistant bridge is injected into rooms. */
 class WorkbenchAssistantView(private val activity: MainActivity, private val models: AiModelStore,
     private val sessions: WorkbenchAssistantStore, private val actions: AndroidRoomActions,
-    private val modelRequest: ((JSONObject, AiRequestCancellation) -> JSONObject)? = null) {
+    private val modelRequest: ((JSONObject, AiRequestCancellation) -> JSONObject)? = null,
+    private val initialSessionId: String = "", private val scheduledPrompt: String = "",
+    private val scheduledProfileId: String = "", private val onScheduledDone: (String) -> Unit = {}) {
     val webView = WebView(activity)
     private val worker = Executors.newSingleThreadExecutor()
     private val providerCatalog = AiProviderCatalog(activity)
@@ -83,9 +85,10 @@ class WorkbenchAssistantView(private val activity: MainActivity, private val mod
     private fun denied() = WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(byteArrayOf()))
     private fun dispatch(method: String, args: JSONObject, token: AiRequestCancellation?): Any = when (method) {
         "load" -> {
-            val id = if (args.optBoolean("create")) sessions.create().getString("id") else args.optString("sessionId").ifBlank { sessions.list().optJSONObject(0)?.getString("id") ?: sessions.create().getString("id") }
+            val id = if (args.optBoolean("create")) sessions.create().getString("id") else args.optString("sessionId").ifBlank { initialSessionId.ifBlank { sessions.list().optJSONObject(0)?.getString("id") ?: sessions.create().getString("id") } }
             currentSession = id
-            JSONObject().put("session", sessions.publicSession(id)).put("sessions", sessions.list()).put("models", models.listPublic()).put("catalog", actions.catalog()).put("tools", JSONArray(activity.assets.open("assistant/tools.json").bufferedReader().use { it.readText() }))
+            val session = sessions.publicSession(id); if (scheduledProfileId.isNotBlank()) session.put("profileId", scheduledProfileId)
+            JSONObject().put("session", session).put("sessions", sessions.list()).put("models", models.listPublic()).put("catalog", actions.catalog()).put("tools", JSONArray(activity.assets.open("assistant/tools.json").bufferedReader().use { it.readText() })).put("scheduledPrompt", scheduledPrompt)
         }
         "save" -> sessions.save(currentSession, args)
         "models" -> models.listPublic()
@@ -96,6 +99,7 @@ class WorkbenchAssistantView(private val activity: MainActivity, private val mod
         "confirm" -> actions.confirm(currentSession, args.getString("taskId"), args.getBoolean("allowed"))
         "cancelTask" -> actions.cancel(currentSession, args.getString("taskId"))
         "access" -> actions.setAccess(args.getString("roomId"), args.getBoolean("enabled"))
+        "scheduledDone" -> { onScheduledDone(args.optString("error")); JSONObject() }
         else -> error("不支持的助手操作")
     }
     fun tasksChanged() {

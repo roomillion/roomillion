@@ -170,6 +170,15 @@ class RoomBlobService {
     this.writes.clear();
     await Promise.all(writes.map(async (item) => { await item.handle.close().catch(() => {}); await fsp.rm(item.temporaryPath, { force: true }).catch(() => {}); }));
   }
+
+  async closeRoom(roomId) {
+    const writes = [...this.writes.values()].filter(item => item.roomId === roomId);
+    for (const item of writes) this.writes.delete(item.token);
+    await Promise.all(writes.map(async item => {
+      await item.handle.close().catch(() => {});
+      await fsp.rm(item.temporaryPath, { force: true }).catch(() => {});
+    }));
+  }
 }
 
 module.exports = { RoomBlobService, MAX_BLOB_CHUNK, safeName };

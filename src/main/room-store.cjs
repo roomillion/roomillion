@@ -13,6 +13,7 @@ const {
   permissionItems
 } = require("./permission-service.cjs");
 const { isReviewedEmbeddedLicense } = require("./room-dependency-policy.cjs");
+const { RoomInstanceRegistry, INSTANCE_PREFIX } = require("./room-instance-registry.cjs");
 
 const IMPORT_TOKEN_PATTERN = /^[a-f0-9]{32}$/;
 const IMPORT_TTL_MS = 15 * 60 * 1000;
@@ -81,6 +82,7 @@ class RoomStore {
     this.registry = { rooms: {} };
     this.permissions = new PermissionService(this.dataRoot);
     this.pendingImports = new Map();
+    this.instances = new RoomInstanceRegistry(this.dataRoot);
   }
 
   async init() {
@@ -95,6 +97,7 @@ class RoomStore {
       await this.saveRegistry();
     }
     await this.permissions.init();
+    await this.instances.init();
     await this.migrateLegacyPermissions();
     await this.cleanupStaleImportDirectories();
     return this;
@@ -147,33 +150,73 @@ class RoomStore {
 
   listRooms() {
     return Object.values(this.registry.rooms)
-      .map((room) => this.decorateRoom(room))
+      .map((room) => this.getRoom(room.id))
       .sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
   }
 
   getRoom(roomId) {
     assertRoomId(roomId);
-    return this.decorateRoom(this.registry.rooms[roomId] ?? null);
+    const instance = this.instances.get(roomId);
+    const room = this.decorateRoom(this.getStoredRoom(instance?.roomId || roomId));
+    if (!room) return null;
+    if (instance) return { ...room, id: instance.id, sourceRoomId: room.id, instanceNumber: instance.number, pageName: instance.title || `${room.name.slice(0, 70)}（${instance.number}）` };
+    const title = Object.hasOwn(this.instances.state.titles, roomId) ? this.instances.state.titles[roomId] : null;
+    return title ? { ...room, pageName: title } : room;
+  }
+
+  getSourceRoomId(roomId) {
+    assertRoomId(roomId);
+    const instance = this.instances.get(roomId);
+    if (!instance && roomId.startsWith(INSTANCE_PREFIX)) throw new Error("多开页面不存在");
+    return instance?.roomId || roomId;
+  }
+
+  listRoomInstances(roomId) {
+    return this.instances.list(roomId).map(item => this.getRoom(item.id)).filter(Boolean);
+  }
+
+  async createRoomInstance(roomId) {
+    const sourceId = this.getSourceRoomId(roomId);
+    if (!this.getStoredRoom(sourceId)) throw new Error("房间不存在");
+    const instance = await this.instances.create(sourceId);
+    await fsp.mkdir(this.getDataRoot(instance.id), { recursive: true });
+    return this.getRoom(instance.id);
+  }
+
+  async renameRoomPage(roomId, title) {
+    if (!this.getRoom(roomId)) throw new Error("房间不存在");
+    await this.instances.rename(roomId, title);
+    return this.getRoom(roomId);
+  }
+
+  async deleteRoomInstance(roomId) {
+    const instance = this.instances.get(roomId);
+    if (!instance) throw new Error("多开页面不存在");
+    const root = this.getRoomRoot(roomId);
+    await fsp.rm(root, { recursive: true, force: true });
+    await this.instances.forget(roomId);
   }
 
   getStoredRoom(roomId) {
     assertRoomId(roomId);
-    return this.registry.rooms[roomId] ?? null;
+    return Object.hasOwn(this.registry.rooms, roomId) ? this.registry.rooms[roomId] : null;
   }
 
   hasPermission(roomId, domain, value) {
     assertRoomId(roomId);
-    return this.permissions.has(roomId, domain, value);
+    return this.permissions.has(this.getSourceRoomId(roomId), domain, value);
   }
 
   getPermissionDetails(roomId) {
+    const pageId = roomId;
+    roomId = this.getSourceRoomId(roomId);
     const room = this.getRoom(roomId);
     if (!room) throw new Error("房间不存在");
     const grantedKeys = this.permissions.getGrantedKeys(roomId);
     const items = permissionItems(room.permissions, { source: room.source, previouslyGranted: grantedKeys })
       .map((item) => ({ ...item, granted: grantedKeys.includes(item.key) }));
     return {
-      room,
+      room: this.getRoom(pageId),
       requestedKeys: items.map((item) => item.key),
       grantedKeys: [...grantedKeys],
       items
@@ -181,6 +224,7 @@ class RoomStore {
   }
 
   async setRoomPermissions(roomId, selectedKeys) {
+    roomId = this.getSourceRoomId(roomId);
     const room = this.getStoredRoom(roomId);
     if (!room) throw new Error("房间不存在");
     const previous = this.permissions.getEntry(roomId);
@@ -198,11 +242,14 @@ class RoomStore {
 
   getRoomRoot(roomId) {
     assertRoomId(roomId);
+    const instance = this.instances.get(roomId);
+    if (instance) return path.join(this.roomsRoot, instance.roomId, "instances", instance.id);
+    if (roomId.startsWith(INSTANCE_PREFIX)) throw new Error("多开页面不存在");
     return path.join(this.roomsRoot, roomId);
   }
 
   getProgramRoot(roomId) {
-    return path.join(this.getRoomRoot(roomId), "program");
+    return path.join(this.getRoomRoot(this.getSourceRoomId(roomId)), "program");
   }
 
   async assertRoomCompatible(roomId) {
@@ -239,6 +286,9 @@ class RoomStore {
     }
     if (manifest.permissions.ai?.roles?.length) {
       risks.push({ level: "high", code: "sensitive-permission", message: "房间申请把内容发送到已配置的 AI 服务。" });
+    }
+    if (manifest.permissions.media?.includes("microphone")) {
+      risks.push({ level: "high", code: "microphone-permission", message: "房间申请采集麦克风声音；是否向外部服务发送还取决于它的联网授权。" });
     }
     if (manifest.permissions.network?.length) {
       risks.push({
@@ -361,6 +411,8 @@ class RoomStore {
   }
 
   async installValidated(pending) {
+    if (pending.manifest.id.startsWith(INSTANCE_PREFIX)) throw new Error("房间 ID 使用了宿主保留的多开页面前缀");
+    await this.beforeProgramChange?.(pending.manifest.id);
     const { manifest, stagingPath, source, packageInfo } = pending;
     assertWorkbenchCompatible(manifest);
     const roomRoot = this.getRoomRoot(manifest.id);
@@ -498,6 +550,7 @@ class RoomStore {
   }
 
   async deleteRoom(roomId, { deleteData = false } = {}) {
+    if (this.instances.get(roomId)) throw new Error("请删除这一份页面；卸载操作只适用于原房间");
     const room = this.getRoom(roomId);
     if (!room) return false;
     const roomRoot = this.getRoomRoot(roomId);
@@ -506,6 +559,7 @@ class RoomStore {
     delete this.registry.rooms[roomId];
     await this.saveRegistry();
     await this.permissions.remove(roomId);
+    if (deleteData) await this.instances.forgetRoom(roomId);
     return true;
   }
 }

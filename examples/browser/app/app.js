@@ -1,331 +1,109 @@
 (() => {
   "use strict";
-
-  const BOOKMARKS_KEY = "browser.bookmarks.v1";
-  const HISTORY_KEY = "browser.history.v1";
-  const MAX_HISTORY = 200;
-  const state = { browser: null, bookmarks: [], history: [], permissionRequest: null, toastTimer: null };
-  const elements = Object.fromEntries([
-    "tabs", "newTabButton", "addressForm", "addressInput", "securityGlyph", "loadingSpinner",
-    "backButton", "forwardButton", "reloadButton", "homeButton", "bookmarkButton", "libraryButton",
-    "networkBadge", "permissionPrompt", "permissionTitle", "permissionOrigin", "denyPermissionButton",
-    "allowPermissionButton", "libraryPanel", "bookmarksList", "historyList", "clearBookmarksButton",
-    "clearHistoryButton", "clearBrowserDataButton", "browserSurface", "emptyState", "emptyTitle",
-    "emptyDescription", "statusText", "tabCount", "toast"
-  ].map((id) => [id, document.getElementById(id)]));
-
-  function activeTab() {
-    return state.browser?.tabs.find((tab) => tab.id === state.browser.activeTabId) || null;
+  const $=id=>document.getElementById(id);
+  const state={browser:null,busy:false,work:null,reader:null,readerOffsets:[],library:null,restore:null,closed:[],overlay:false,bookmarkId:null,booting:true,lastRemoved:null,permission:null};
+  const paging={bookmark:{offset:0,back:[],next:null},history:{offset:0,back:[],next:null}};
+  const seen=new Map();let library,toastTimer,refreshToken=0,viewportFrame=0,saveTabs=Promise.resolve(),confirmOperation,editRecord;
+  const active=()=>state.browser?.tabs.find(tab=>tab.id===state.browser.activeTabId)||null;
+  const compact=tab=>tab?{...tab,title:String(tab.title).slice(0,200),url:tab.url.length<=500?tab.url:null,urlPreview:tab.url.slice(0,500),urlCharacters:tab.url.length}:null;
+  function toast(message,error=false){clearTimeout(toastTimer);$("toast").textContent=message;$("toast").classList.toggle("error",error);$("toast").hidden=false;toastTimer=setTimeout(()=>$("toast").hidden=true,4000);}
+  function failure(error){const message=String(error?.message||error).replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/,"");$("errorText").textContent=message;$("errorBanner").hidden=false;$("editError").textContent=message;toast(message,true);}
+  async function ui(operation){try{return await operation();}catch(error){failure(error);}}
+  async function work(operation,external={}){
+    if(state.busy)throw Error("浏览器正在处理其他操作，请稍候或停止当前处理");
+    const job={stopped:false,tabId:null,stopSent:false};state.work=job;state.busy=true;$("errorBanner").hidden=true;render();
+    const context={throwIfCancelled(){if(job.stopped||external.isCancelled?.())throw Error("已停止本次处理");},report:async message=>{$("statusText").textContent=message;await external.report?.(message);},setTab:id=>job.tabId=id};
+    const stop=()=>{if(!job.stopSent&&(job.stopped||external.isCancelled?.())){job.stopSent=true;if(job.tabId)void room.browser.stop(job.tabId).catch(()=>{});}};
+    const timer=setInterval(stop,100);
+    try{context.throwIfCancelled();const result=await operation(context);context.throwIfCancelled();return result;}finally{clearInterval(timer);state.busy=false;state.work=null;render();}
   }
-
-  function escapeLabel(value, fallback) {
-    const text = String(value || "").trim();
-    return text || fallback;
+  function selectTab(id){const tab=state.browser.tabs.find(tab=>tab.id===(id||state.browser.activeTabId));if(!tab)throw Error("标签已关闭，请重新查询标签列表");return tab;}
+  async function sync(){update(await room.browser.getState());return state.browser;}
+  async function ensureTab(){if(!state.browser.tabs.length)update(await room.browser.createTab());return active();}
+  async function navigate(input,tabId,newTab,context){let tab=newTab?null:(tabId?selectTab(tabId):active());if(!tab){update(await room.browser.createTab());tab=active();}context.setTab(tab.id);if(!state.restoring)state.restore=null;closeReader();update(await room.browser.navigate(tab.id,input));context.throwIfCancelled();const current=selectTab(tab.id);if(current.error)throw Error(`网页未能打开：${current.error}`);return {tab:compact(current)};}
+  async function closeTab(tabId){const tab=selectTab(tabId);if(tab.url){state.closed.unshift({url:tab.url,title:tab.title});state.closed=state.closed.slice(0,20);await room.storage.set("browser.closed-tabs.v2",state.closed);}update(await room.browser.closeTab(tab.id));if(state.reader?.tabId===tab.id)closeReader();await ensureTab();return {closed:tab.id,activeTabId:state.browser.activeTabId};}
+  async function reopen(context){const closed=state.closed[0];if(!closed)throw Error("没有可恢复的已关闭页面");const result=await navigate(closed.url,null,true,context);state.closed.shift();await room.storage.set("browser.closed-tabs.v2",state.closed);render();return result;}
+  async function step(tabId,kind,context){const tab=selectTab(tabId),version=tab.documentVersion;if((kind==="back"&&!tab.canGoBack)||(kind==="forward"&&!tab.canGoForward))return {tab:compact(tab),moved:false};context.setTab(tab.id);closeReader();update(await room.browser[kind==="back"?"goBack":kind==="forward"?"goForward":"reload"](tab.id));const until=Date.now()+30000;while(Date.now()<until){context.throwIfCancelled();await sync();const current=selectTab(tab.id);if(current.error)throw Error(current.error);if(!current.loading&&current.documentVersion>version)return {tab:compact(current),moved:true};await new Promise(resolve=>setTimeout(resolve,80));}throw Error("页面仍在加载，可稍后查询状态；也可点击停止加载");}
+  function renderTabs(){const tabs=$("tabs"),scroll=tabs.scrollLeft;tabs.replaceChildren();for(const tab of state.browser.tabs){const item=document.createElement("div");item.className=`tab${tab.id===state.browser.activeTabId?" active":""}${tab.loading?" loading":""}`;item.dataset.tabId=tab.id;item.setAttribute("role","tab");item.setAttribute("aria-selected",String(tab.id===state.browser.activeTabId));item.tabIndex=tab.id===state.browser.activeTabId?0:-1;item.title=tab.title||tab.url||"新标签页";const spinner=document.createElement("span");spinner.className="tabLoading";const label=document.createElement("span");label.className="tabTitle";label.textContent=tab.title||"新标签页";const close=document.createElement("button");close.type="button";close.className="tabClose";close.textContent="×";close.setAttribute("aria-label",`关闭 ${tab.title}`);close.onclick=event=>{event.stopPropagation();void ui(()=>work(()=>closeTab(tab.id)));};item.append(spinner,label,close);const activate=()=>ui(async()=>{closeReader();update(await room.browser.activateTab(tab.id));});item.onclick=activate;item.onkeydown=event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();void activate();}if(["ArrowLeft","ArrowRight"].includes(event.key)){event.preventDefault();const index=state.browser.tabs.indexOf(tab),next=state.browser.tabs[(index+(event.key==="ArrowRight"?1:-1)+state.browser.tabs.length)%state.browser.tabs.length];void ui(async()=>{closeReader();update(await room.browser.activateTab(next.id));$("tabs").querySelector(`[data-tab-id="${next.id}"]`).focus();});}};item.onauxclick=event=>{if(event.button===1)void ui(()=>work(()=>closeTab(tab.id)));};tabs.append(item);}tabs.scrollLeft=scroll;}
+  function render(){if(!state.browser)return;const tab=active();renderTabs();$("newTabButton").disabled=!state.browser.permissions.navigate||state.busy;$("backButton").disabled=!tab?.canGoBack||state.busy;$("forwardButton").disabled=!tab?.canGoForward||state.busy;$("reloadButton").textContent=tab?.loading?"×":"↻";$("reloadButton").title=tab?.loading?"停止加载":"刷新";$("reloadButton").disabled=!tab?.url;$("loadingSpinner").classList.toggle("active",Boolean(tab?.loading));if(document.activeElement!==$("addressInput"))$("addressInput").value=tab?.url||"";$("securityGlyph").textContent=tab?.url?.startsWith("https:")?"锁":tab?.url?"网":"搜";$("bookmarkButton").textContent=state.bookmarkId?"★":"☆";$("bookmarkButton").disabled=!tab?.url||state.busy;$("readButton").disabled=!tab?.url||tab.loading||!state.browser.permissions.read||state.busy;$("readButton").title=$("exportPageButton").title=state.browser.permissions.read?"读取当前网页的可见文字":"需要在房间设置中允许读取网页";$("readButton").textContent=state.reader?"返回网页":"正文阅读";$("exportPageButton").disabled=!tab?.url||tab.loading||!state.browser.permissions.read||state.busy;$("networkBadge").classList.toggle("online",state.browser.networkAllowed);$("networkBadge").textContent=state.browser.networkAllowed?"联网开启":"联网关闭";$("statusText").textContent=tab?.error||(tab?.loading?`正在加载 ${tab.url}`:tab?.url||"就绪");$("tabCount").textContent=`${state.browser.tabs.length} 个标签`;$("stopWork").hidden=!state.busy;$("reopenTabButton").disabled=!state.closed.length||state.busy;$("undoSavedButton").hidden=!state.lastRemoved;$("restoreTabsButton").hidden=!state.restore?.tabs?.length;$("restoreTabsButton").textContent=`恢复上次 ${state.restore?.tabs?.length||0} 个标签`;$("restoreTabsButton").disabled=state.busy||!state.browser.networkAllowed;
+    for(const control of document.querySelectorAll("[data-lock]"))control.disabled=state.busy;
+    $("readerNext").disabled=state.busy||state.reader?.nextOffset==null;$("readerPrevious").disabled=state.busy||!state.readerOffsets.length;$("readerRefresh").disabled=$("readerMode").disabled=state.busy;
+    if(!state.browser.permissions.navigate){$("emptyTitle").textContent="浏览网页权限尚未授权";$("emptyDescription").textContent="在工作台的房间设置中允许浏览网页后重试。";}else if(!state.browser.networkAllowed){$("emptyTitle").textContent="工作台联网已关闭";$("emptyDescription").textContent="可离线整理收藏和历史；打开网页或读取内容需要在工作台开启联网。";}else if(tab?.error){$("emptyTitle").textContent="网页加载失败";$("emptyDescription").textContent=`${tab.error}。可以修改网址或点击刷新重试。`;}else{$("emptyTitle").textContent="输入网址，开始阅读与查找";$("emptyDescription").textContent="网页在独立沙箱中运行；正文可交给房间管家读取或导出分享。";}
+    $("downloadList").replaceChildren();for(const item of state.browser.downloads||[]){const row=document.createElement("p");const names={started:"下载中",progressing:"下载中",completed:"已完成",canceled:"已取消",failed:"失败",interrupted:"已中断",blocked:"未授权"};row.textContent=`${item.filename} · ${names[item.status]||item.status}${item.totalBytes?` · ${Math.round((item.receivedBytes||0)/item.totalBytes*100)}%`:""}`;$("downloadList").append(row);}
+    $("readerPane").hidden=!state.reader;$("emptyState").hidden=Boolean(state.reader);scheduleViewport();
   }
-
-  function showToast(message, error = false) {
-    clearTimeout(state.toastTimer);
-    elements.toast.textContent = String(message || "");
-    elements.toast.classList.toggle("error", error);
-    elements.toast.hidden = false;
-    state.toastTimer = setTimeout(() => { elements.toast.hidden = true; }, 4200);
+  function update(browser){state.browser=browser;if(state.reader&&(state.reader.tabId!==browser.activeTabId||!browser.tabs.some(tab=>tab.id===state.reader.tabId)||selectTab(state.reader.tabId).documentVersion!==state.reader.version))closeReader();render();
+    if(!state.booting){persistTabs();for(const tab of browser.tabs){if(!tab.url||tab.loading||tab.error||!tab.visitId||seen.get(tab.visitId)===tab.title)continue;seen.set(tab.visitId,tab.title);void library.visit({...tab,visitId:tab.visitId,visitedAt:tab.visitedAt}).then(()=>refreshSaved()).catch(error=>{seen.delete(tab.visitId);failure(error);});}void refreshBookmark();}
   }
-
-  async function run(operation) {
-    try {
-      const result = await operation();
-      if (result?.tabs) updateBrowserState(result);
-      return result;
-    } catch (error) {
-      showToast(error?.message || String(error), true);
-      elements.statusText.textContent = error?.message || "操作失败";
-      return null;
-    }
+  function persistTabs(){const snapshot={tabs:state.browser.tabs.map(tab=>({url:tab.url,title:tab.title})),activeIndex:state.browser.tabs.findIndex(tab=>tab.id===state.browser.activeTabId)};if(state.restore||state.restoring)return;saveTabs=saveTabs.then(()=>room.storage.set("browser.tabs.v2",snapshot)).catch(failure);}
+  async function refreshBookmark(){const url=active()?.url,found=url?await library.isBookmarked(url):null;if(active()?.url===url){state.bookmarkId=found;$("bookmarkButton").textContent=found?"★":"☆";}}
+  async function refreshSaved(){const token=++refreshToken;const results=await Promise.all(["bookmark","history"].map(kind=>library.list({kind,query:$(kind+"Search").value,offset:paging[kind].offset,limit:20})));if(token!==refreshToken)return;for(const [index,kind] of ["bookmark","history"].entries()){const result=results[index],page=paging[kind];if(!result.rows.length&&page.offset>0){page.offset=result.total?Math.floor((result.total-1)/20)*20:0;page.back=page.back.filter(value=>value<page.offset);return refreshSaved();}}for(const [index,kind] of ["bookmark","history"].entries()){const result=results[index],page=paging[kind];page.next=result.nextOffset;const root=$(kind==="bookmark"?"bookmarksList":"historyList");root.replaceChildren();if(!result.rows.length){const p=document.createElement("p");p.className="emptySaved";p.textContent="没有匹配的记录";root.append(p);}for(const row of result.rows){const item=document.createElement("div");item.className="savedItem";item.dataset.savedId=row.id;const open=document.createElement("button");open.className="savedLink";open.type="button";open.title=row.url;const label=document.createElement("strong");label.textContent=row.title;const url=document.createElement("small");url.textContent=row.url;open.append(label,url);open.onclick=()=>void ui(()=>work(context=>openSaved(row.id,false,context)));item.append(open);if(kind==="bookmark"){const edit=document.createElement("button");edit.type="button";edit.className="savedRemove";edit.textContent="改";edit.title="编辑收藏";edit.onclick=()=>void ui(()=>editBookmark(row));item.append(edit);}const remove=document.createElement("button");remove.type="button";remove.className="savedRemove";remove.textContent="×";remove.setAttribute("aria-label",`移除 ${row.title}`);remove.onclick=()=>void ui(()=>work(()=>removeSaved(row.id)));item.append(remove);root.append(item);}$(kind+"Page").textContent=result.total?`${page.offset+1}–${page.offset+result.rows.length} / ${result.total}`:"暂无记录";$(kind+"Previous").disabled=!page.back.length;$(kind+"Next").disabled=page.next===null;}}
+  async function openSaved(id,newTab,context){const saved=await library.get(id);return navigate(saved.url,null,newTab,context);}
+  async function removeSaved(id){const saved=await library.get(id);await library.remove(id);state.lastRemoved=saved;await refreshSaved();await refreshBookmark();toast("已移除，可以撤销");render();return {removed:id};}
+  async function saveBookmark(input){const saved=await library.save(input);await refreshSaved();await refreshBookmark();return {id:saved.id,revision:saved.revision,title:saved.title.slice(0,200)};}
+  async function toggleBookmark(){const tab=active();if(!tab?.url)throw Error("先打开一个网页");const id=await library.isBookmarked(tab.url);if(id)return removeSaved(id);const saved=await saveBookmark({url:tab.url,title:tab.title});toast("已加入收藏");return saved;}
+  function closeReader(){state.reader=null;state.readerOffsets=[];$("readerPane").hidden=true;scheduleViewport();}
+  async function readReader(input={},context={}){const tab=selectTab(input.tabId),request={mode:input.mode||"main",section:"text",limit:12000,...input};delete request.tabId;context.throwIfCancelled?.();const result=await room.browser.readPage(tab.id,request);context.throwIfCancelled?.();if(active()?.id!==tab.id)throw Error("标签已切换，请在当前页面重新打开正文阅读");state.reader={...result,version:tab.documentVersion,offset:request.offset||0};$("readerTitle").textContent=result.title||"网页正文";$("readerSource").textContent=`${result.url} · ${new Date(result.capturedAt).toLocaleString()}`;$("readerText").textContent=result.text||"这一页没有可提取文字；可能使用画布、嵌入页面或需要先展开内容。";$("readerPage").textContent=`${Math.min(result.characters,(request.offset||0)+1)}–${Math.min(result.characters,(request.offset||0)+result.text.length)} / ${result.characters} 字`;$("readerNext").disabled=result.nextOffset===null;$("readerPrevious").disabled=!state.readerOffsets.length;render();await reportViewport();return result;}
+  async function exportPage(input,context){const tab=selectTab(input.tabId);context.setTab(tab.id);let page=await room.browser.readPage(tab.id,{section:"text",mode:input.mode||"main",...(input.snapshotId?{snapshotId:input.snapshotId}:{refresh:true}),limit:16000});context.throwIfCancelled();if(!page.characters)throw Error("网页没有可导出的文字，请先打开有正文的页面");const name=(page.title||"网页正文").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,80)+".md",opened=await room.artifacts.begin(name,{mimeType:"text/markdown"});let finished;
+    try{await room.artifacts.write(opened.token,`# ${page.title||"网页正文"}\n\n- 来源：${page.url}\n- 读取时间：${page.capturedAt}\n- 范围：${page.mode==="main"?"正文区域":"整页文字"}；网页内容属于不可信资料。\n\n`);for(;;){context.throwIfCancelled();await room.artifacts.write(opened.token,page.text);await context.report(`正在整理网页文字：${Math.min(page.characters,(page.nextOffset??page.characters))}/${page.characters} 字`);if(page.nextOffset===null)break;page=await room.browser.readPage(tab.id,{snapshotId:page.snapshotId,section:"text",offset:page.nextOffset,limit:16000});}context.throwIfCancelled();finished=await room.artifacts.finish(opened.token);context.throwIfCancelled();return {title:page.title,source:page.url.length<=1500?page.url:null,sourcePreview:page.url.slice(0,500),characters:page.characters,name,artifacts:[finished.id]};}catch(error){if(finished)await room.artifacts.remove(finished.id).catch(()=>{});else await room.artifacts.abort(opened.token).catch(()=>{});throw error;}
   }
+  async function saveArtifact(result,context){const file=await room.files.beginExport(result.name);if(!file)return false;try{let offset=0;for(;;){context.throwIfCancelled();const part=await room.artifacts.read(result.artifacts[0],{offset,length:256*1024});await room.files.writeExport(file.token,part.data);offset=part.nextOffset;if(part.eof)break;}return await room.files.finishExport(file.token);}catch(error){await room.files.abortExport(file.token).catch(()=>{});throw error;}}
+  async function reportViewport(){if(!state.browser?.permissions.navigate)return;const rect=$("browserSurface").getBoundingClientRect();await room.browser.setViewport(state.reader||state.overlay||rect.width<100||rect.height<100?null:{x:rect.left,y:rect.top,width:rect.width,height:rect.height});}
+  function scheduleViewport(){cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(()=>void reportViewport().catch(failure));}
+  async function editBookmark(row){if(state.busy)return;editRecord=row;$("editTitle").value=row?.title||active()?.title||"";$("editUrl").value=row?.url||active()?.url||"";$("editError").textContent="";state.overlay=true;await reportViewport();$("bookmarkDialog").showModal();}
+  async function confirm(text,operation){if(state.busy)return;confirmOperation=operation;$("confirmText").textContent=text;state.overlay=true;await reportViewport();$("confirmDialog").showModal();}
+  function dialogClosed(){state.overlay=false;void reportViewport().catch(failure);}
+  function closeDialog(id){$(id).close();dialogClosed();}
+  async function restoreTabs(context){if(!state.restore?.tabs?.length)throw Error("没有可恢复的标签");const snapshot=state.restore;state.restoring=true;let complete=false;try{const opened=[],used=new Set();for(const item of snapshot.tabs){context.throwIfCancelled();let tab=state.browser.tabs.find(tab=>!used.has(tab.id)&&tab.url===(item.url||"")&&!tab.error&&!tab.loading);if(!tab){const blank=state.browser.tabs.find(tab=>!used.has(tab.id)&&!tab.url);if(item.url){const result=await navigate(item.url,blank?.id,!blank,context);tab=selectTab(result.tab.id);}else if(blank)tab=blank;else{update(await room.browser.createTab());tab=active();}}opened.push(tab.id);used.add(tab.id);}const selected=opened[Math.min(snapshot.activeIndex||0,opened.length-1)];if(selected)update(await room.browser.activateTab(selected));complete=true;state.restore=null;return {restored:opened.length};}finally{state.restoring=false;if(!complete)state.restore=snapshot;else persistTabs();render();}}
 
-  function createTabElement(tab) {
-    const button = document.createElement("div");
-    button.setAttribute("role", "tab");
-    button.tabIndex = 0;
-    button.className = `tab${tab.id === state.browser.activeTabId ? " active" : ""}${tab.loading ? " loading" : ""}`;
-    button.title = escapeLabel(tab.title, tab.url || "新标签页");
-    const loading = document.createElement("span");
-    loading.className = "tabLoading";
-    loading.setAttribute("aria-hidden", "true");
-    const title = document.createElement("span");
-    title.className = "tabTitle";
-    title.textContent = escapeLabel(tab.title, "新标签页");
-    const close = document.createElement("button");
-    close.type = "button";
-    close.className = "tabClose";
-    close.textContent = "×";
-    close.title = "关闭标签";
-    close.setAttribute("aria-label", `关闭 ${title.textContent}`);
-    close.addEventListener("click", (event) => {
-      event.stopPropagation();
-      run(() => room.browser.closeTab(tab.id)).then(ensureTab);
-    });
-    button.append(loading, title, close);
-    button.addEventListener("click", () => run(() => room.browser.activateTab(tab.id)));
-    button.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        run(() => room.browser.activateTab(tab.id));
-      }
-    });
-    button.addEventListener("auxclick", (event) => {
-      if (event.button === 1) run(() => room.browser.closeTab(tab.id)).then(ensureTab);
-    });
-    return button;
+  async function registerActions(){const write=operation=>(input,context)=>work(ctx=>operation(input,ctx),context);
+    await room.actions.register("get-browser",input=>{const offset=input.offset??0,limit=input.limit??20;if(!Number.isSafeInteger(offset)||offset<0||!Number.isInteger(limit)||limit<1||limit>30)throw Error("标签分页无效");const tabs=state.browser.tabs.slice(offset,offset+limit).map(compact);return {permissions:state.browser.permissions,networkAllowed:state.browser.networkAllowed,activeTabId:state.browser.activeTabId,downloads:state.browser.downloads||[],tabs,total:state.browser.tabs.length,nextOffset:offset+tabs.length<state.browser.tabs.length?offset+tabs.length:null};});
+    await room.actions.register("open-page",write((input,context)=>navigate(input.input,input.tabId,Boolean(input.newTab),context)));
+    await room.actions.register("new-tab",write(async(input,context)=>{if(input.input)return navigate(input.input,null,true,context);closeReader();update(await room.browser.createTab());return {tab:compact(active())};}));
+    await room.actions.register("activate-tab",write(async input=>{closeReader();update(await room.browser.activateTab(input.tabId));return {tab:compact(active())};}));
+    await room.actions.register("close-tab",write(input=>closeTab(input.tabId)));
+    await room.actions.register("reopen-tab",write((input,context)=>reopen(context)));
+    await room.actions.register("navigate-history",write((input,context)=>step(input.tabId,input.direction,context)));
+    await room.actions.register("stop",async input=>{const tab=selectTab(input.tabId);if(state.work)state.work.stopped=true;update(await room.browser.stop(tab.id));return {stopped:tab.id};});
+    await room.actions.register("read-page",(input,context)=>{context.throwIfCancelled();const {tabId,...options}=input;return room.browser.readPage(selectTab(tabId).id,options).then(result=>({...result,url:result.url.length<=1500?result.url:null,urlPreview:result.url.slice(0,500),urlCharacters:result.url.length}));});
+    await room.actions.register("follow-link",write(async(input,context)=>{const tab=selectTab(input.tabId);context.setTab(tab.id);closeReader();update(await room.browser.followLink(tab.id,input.snapshotId,input.index));const current=selectTab(tab.id);if(current.error)throw Error(current.error);return {tab:compact(current)};}));
+    await room.actions.register("download-link",input=>room.browser.downloadLink(selectTab(input.tabId).id,input.snapshotId,input.index));
+    await room.actions.register("find-text",input=>room.browser.findInPage(selectTab(input.tabId).id,input.query,{findNext:input.next===true?false:true,forward:input.forward!==false,matchCase:input.matchCase===true}));
+    await room.actions.register("export-page",write(exportPage));
+    await room.actions.register("list-saved",input=>library.publicList(input));
+    await room.actions.register("save-bookmark",write(input=>saveBookmark(input)));
+    await room.actions.register("bookmark-page",write(input=>{const tab=selectTab(input.tabId);if(!tab.url)throw Error("先打开网页");return saveBookmark({url:tab.url,title:input.title||tab.title});}));
+    await room.actions.register("update-bookmark",write(async input=>{const {id,...changes}=input,saved=await library.update(id,changes);await refreshSaved();await refreshBookmark();return {id:saved.id,revision:saved.revision};}));
+    await room.actions.register("open-saved",write((input,context)=>openSaved(input.id,Boolean(input.newTab),context)));
+    await room.actions.register("remove-saved",write(input=>removeSaved(input.id)));
+    await room.actions.register("clear-saved",write(async input=>{const result=await library.clear(input.kind);state.lastRemoved=null;paging[input.kind]={offset:0,back:[],next:null};await refreshSaved();await refreshBookmark();return result;}));
+    await room.actions.register("clear-browser-data",write(()=>room.browser.clearData()));
   }
-
-  function renderTabs() {
-    elements.tabs.replaceChildren(...state.browser.tabs.map(createTabElement));
-    elements.newTabButton.disabled = state.browser.tabs.length >= state.browser.maximumTabs || !state.browser.permissions.navigate;
-    elements.tabCount.textContent = `${state.browser.tabs.length} / ${state.browser.maximumTabs} 个标签`;
-  }
-
-  function renderToolbar() {
-    const tab = activeTab();
-    elements.backButton.disabled = !tab?.canGoBack;
-    elements.forwardButton.disabled = !tab?.canGoForward;
-    elements.reloadButton.textContent = tab?.loading ? "×" : "↻";
-    elements.reloadButton.title = tab?.loading ? "停止加载" : "刷新";
-    elements.loadingSpinner.classList.toggle("active", Boolean(tab?.loading));
-    if (document.activeElement !== elements.addressInput) elements.addressInput.value = tab?.url || "";
-    elements.securityGlyph.textContent = tab?.url?.startsWith("https:") ? "锁" : tab?.url ? "网" : "搜";
-    const bookmarked = Boolean(tab?.url && state.bookmarks.some((item) => item.url === tab.url));
-    elements.bookmarkButton.textContent = bookmarked ? "★" : "☆";
-    elements.bookmarkButton.disabled = !tab?.url;
-    elements.networkBadge.classList.toggle("online", state.browser.networkAllowed);
-    elements.networkBadge.textContent = state.browser.networkAllowed ? "联网开启" : "联网关闭";
-    elements.statusText.textContent = tab?.error || (tab?.loading ? `正在加载 ${tab.url}` : tab?.url || "就绪");
-  }
-
-  function renderEmptyState() {
-    const tab = activeTab();
-    if (!state.browser.permissions.navigate) {
-      elements.emptyTitle.textContent = "浏览网页权限尚未授权";
-      elements.emptyDescription.textContent = "请在工作台的房间设置中允许“浏览任意网站”，然后重新打开这个房间。";
-    } else if (!state.browser.networkAllowed) {
-      elements.emptyTitle.textContent = "工作台联网目前已关闭";
-      elements.emptyDescription.textContent = "请在主工作台的“联网控制”中允许房间联网。浏览器不会绕过这个总开关。";
-    } else if (tab?.error) {
-      elements.emptyTitle.textContent = "网页加载失败";
-      elements.emptyDescription.textContent = tab.error;
-    } else {
-      elements.emptyTitle.textContent = "在工作台中安全浏览";
-      elements.emptyDescription.textContent = "在上方输入网址或搜索内容。网站在独立沙箱中运行，无法读取房间数据和工作台密钥。";
-    }
-  }
-
-  function renderSavedList(root, items, kind) {
-    if (!items.length) {
-      const empty = document.createElement("div");
-      empty.className = "emptySaved";
-      empty.textContent = kind === "bookmark" ? "还没有收藏网页" : "还没有浏览历史";
-      root.replaceChildren(empty);
-      return;
-    }
-    root.replaceChildren(...items.slice(0, 60).map((item) => {
-      const row = document.createElement("div");
-      row.className = "savedItem";
-      const link = document.createElement("button");
-      link.type = "button";
-      link.className = "savedLink";
-      const title = document.createElement("strong");
-      title.textContent = escapeLabel(item.title, item.url);
-      const url = document.createElement("small");
-      url.textContent = item.url;
-      link.append(title, url);
-      link.addEventListener("click", () => navigate(item.url));
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "savedRemove";
-      remove.textContent = "×";
-      remove.title = "移除";
-      remove.addEventListener("click", () => removeSaved(kind, item.url));
-      row.append(link, remove);
-      return row;
-    }));
-  }
-
-  function renderLibrary() {
-    renderSavedList(elements.bookmarksList, state.bookmarks, "bookmark");
-    renderSavedList(elements.historyList, state.history, "history");
-  }
-
-  function render() {
-    if (!state.browser) return;
-    renderTabs();
-    renderToolbar();
-    renderEmptyState();
-    renderLibrary();
-    scheduleViewport();
-  }
-
-  let historyWrite = Promise.resolve();
-  function rememberHistory(tab) {
-    if (!tab?.url || tab.loading || tab.error) return;
-    const previous = state.history[0];
-    if (previous?.url === tab.url && previous?.title === tab.title) return;
-    state.history = [{ url: tab.url, title: escapeLabel(tab.title, tab.url), visitedAt: new Date().toISOString() }, ...state.history.filter((item) => item.url !== tab.url)].slice(0, MAX_HISTORY);
-    historyWrite = historyWrite.then(() => room.storage.set(HISTORY_KEY, state.history)).catch(() => {});
-  }
-
-  function updateBrowserState(next) {
-    state.browser = next;
-    rememberHistory(activeTab());
-    render();
-  }
-
-  async function ensureTab() {
-    if (!state.browser?.tabs.length) await run(() => room.browser.createTab());
-  }
-
-  async function navigate(input) {
-    let tab = activeTab();
-    if (!tab) {
-      await ensureTab();
-      tab = activeTab();
-    }
-    if (!tab) return;
-    await run(() => room.browser.navigate(tab.id, input));
-    elements.addressInput.blur();
-  }
-
-  async function newBlankTab() {
-    await run(() => room.browser.createTab());
-    elements.addressInput.value = "";
-    elements.addressInput.focus();
-  }
-
-  async function addBookmark() {
-    const tab = activeTab();
-    if (!tab?.url) return;
-    const existing = state.bookmarks.find((item) => item.url === tab.url);
-    state.bookmarks = existing
-      ? state.bookmarks.filter((item) => item.url !== tab.url)
-      : [{ url: tab.url, title: escapeLabel(tab.title, tab.url) }, ...state.bookmarks].slice(0, 100);
-    await room.storage.set(BOOKMARKS_KEY, state.bookmarks);
-    render();
-    showToast(existing ? "已取消收藏" : "已加入收藏夹");
-  }
-
-  async function removeSaved(kind, url) {
-    if (kind === "bookmark") {
-      state.bookmarks = state.bookmarks.filter((item) => item.url !== url);
-      await room.storage.set(BOOKMARKS_KEY, state.bookmarks);
-    } else {
-      state.history = state.history.filter((item) => item.url !== url);
-      await room.storage.set(HISTORY_KEY, state.history);
-    }
-    renderLibrary();
-  }
-
-  let viewportFrame = 0;
-  async function reportViewport() {
-    const rect = elements.browserSurface.getBoundingClientRect();
-    if (rect.width < 100 || rect.height < 100) return false;
-    await room.browser.setViewport({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
-    return true;
-  }
-
-  function scheduleViewport() {
-    cancelAnimationFrame(viewportFrame);
-    viewportFrame = requestAnimationFrame(async () => {
-      try {
-        await reportViewport();
-      } catch (error) {
-        elements.statusText.textContent = error?.message || "网页区域同步失败";
-      }
-    });
-  }
-
-  elements.addressForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    navigate(elements.addressInput.value);
-  });
-  elements.newTabButton.addEventListener("click", newBlankTab);
-  elements.homeButton.addEventListener("click", newBlankTab);
-  elements.backButton.addEventListener("click", () => { const tab = activeTab(); if (tab) run(() => room.browser.goBack(tab.id)); });
-  elements.forwardButton.addEventListener("click", () => { const tab = activeTab(); if (tab) run(() => room.browser.goForward(tab.id)); });
-  elements.reloadButton.addEventListener("click", () => {
-    const tab = activeTab();
-    if (!tab) return;
-    run(() => tab.loading ? room.browser.stop(tab.id) : room.browser.reload(tab.id));
-  });
-  elements.bookmarkButton.addEventListener("click", () => run(addBookmark));
-  elements.libraryButton.addEventListener("click", () => {
-    elements.libraryPanel.hidden = !elements.libraryPanel.hidden;
-    elements.libraryButton.setAttribute("aria-expanded", String(!elements.libraryPanel.hidden));
-    scheduleViewport();
-  });
-  elements.clearBookmarksButton.addEventListener("click", () => run(async () => {
-    state.bookmarks = [];
-    await room.storage.set(BOOKMARKS_KEY, []);
-    renderLibrary();
-  }));
-  elements.clearHistoryButton.addEventListener("click", () => run(async () => {
-    state.history = [];
-    await room.storage.set(HISTORY_KEY, []);
-    renderLibrary();
-  }));
-  elements.clearBrowserDataButton.addEventListener("click", () => run(async () => {
-    if (!confirm("清理此浏览器房间的 Cookie、站点存储和缓存？收藏夹与历史记录不会删除。")) return;
-    await room.browser.clearData();
-    showToast("浏览数据已清理");
-  }));
-  elements.denyPermissionButton.addEventListener("click", () => respondToPermission(false));
-  elements.allowPermissionButton.addEventListener("click", () => respondToPermission(true));
-
-  async function respondToPermission(allowed) {
-    const request = state.permissionRequest;
-    state.permissionRequest = null;
-    elements.permissionPrompt.hidden = true;
-    scheduleViewport();
-    if (request) await run(() => room.browser.respondToPermission(request.requestId, allowed));
-  }
-
-  room.browser.onStateChanged(updateBrowserState);
-  room.browser.onDownload((event) => {
-    const messages = {
-      blocked: "下载已被工作台拦截",
-      canceled: "已取消下载",
-      started: `开始下载：${event.filename || "文件"}`,
-      completed: `下载完成：${event.filename || "文件"}`,
-      interrupted: `下载中断：${event.filename || "文件"}`,
-      failed: event.message || "下载失败"
-    };
-    if (messages[event.status]) showToast(messages[event.status], ["blocked", "interrupted", "failed"].includes(event.status));
-  });
-  room.browser.onPermissionRequest((request) => {
-    state.permissionRequest = request;
-    elements.permissionTitle.textContent = `${request.label}权限请求`;
-    elements.permissionOrigin.textContent = request.origin;
-    elements.permissionPrompt.hidden = false;
-    scheduleViewport();
-  });
-  new ResizeObserver(scheduleViewport).observe(elements.browserSurface);
-  window.addEventListener("resize", scheduleViewport);
-
-  async function boot() {
-    const [bookmarks, history, browser] = await Promise.all([
-      room.storage.get(BOOKMARKS_KEY),
-      room.storage.get(HISTORY_KEY),
-      room.browser.getState()
-    ]);
-    state.bookmarks = Array.isArray(bookmarks) ? bookmarks : [];
-    state.history = Array.isArray(history) ? history : [];
-    updateBrowserState(browser);
-    await reportViewport();
-    await ensureTab();
-    await reportViewport();
-    document.documentElement.dataset.roomReady = "true";
-  }
-
-  boot().catch((error) => {
-    document.documentElement.dataset.roomError = error?.message || String(error);
-    showToast(`浏览器房间启动失败：${error?.message || error}`, true);
-  });
+  $("addressForm").onsubmit=event=>{event.preventDefault();void ui(()=>work(context=>navigate($("addressInput").value,null,false,context)));$("addressInput").blur();};
+  $("newTabButton").onclick=$("homeButton").onclick=()=>void ui(()=>work(async()=>{closeReader();update(await room.browser.createTab());$("addressInput").focus();}));
+  for(const [id,direction] of [["backButton","back"],["forwardButton","forward"]])$(id).onclick=()=>void ui(()=>work(context=>step(active().id,direction,context)));
+  $("reloadButton").onclick=()=>void ui(async()=>{const tab=active();if(tab?.loading){if(state.work)state.work.stopped=true;update(await room.browser.stop(tab.id));}else if(tab?.url)await work(context=>step(tab.id,"reload",context));});
+  $("stopWork").onclick=()=>{if(state.work)state.work.stopped=true;};$("bookmarkButton").onclick=()=>void ui(()=>work(toggleBookmark));$("reopenTabButton").onclick=()=>void ui(()=>work(reopen));$("restoreTabsButton").onclick=()=>void ui(()=>work(restoreTabs));
+  $("readButton").onclick=()=>void ui(async()=>{if(state.reader){closeReader();render();await reportViewport();}else await work(context=>readReader({refresh:true},context));});
+  $("readerRefresh").onclick=()=>void ui(()=>work(context=>{state.readerOffsets=[];return readReader({tabId:state.reader.tabId,refresh:true,mode:$("readerMode").value},context);}));$("readerMode").onchange=()=>$("readerRefresh").click();
+  $("readerNext").onclick=()=>void ui(()=>work(context=>{const current=state.reader;state.readerOffsets.push(current.offset);return readReader({tabId:current.tabId,snapshotId:current.snapshotId,offset:current.nextOffset},context);}));$("readerPrevious").onclick=()=>void ui(()=>work(context=>readReader({tabId:state.reader.tabId,snapshotId:state.reader.snapshotId,offset:state.readerOffsets.pop()||0},context)));
+  $("exportPageButton").onclick=()=>void ui(()=>work(async context=>{const result=await exportPage({tabId:active().id,...(state.reader?{snapshotId:state.reader.snapshotId}:{})},context),saved=await saveArtifact(result,context);toast(saved?"网页正文已保存":"已取消另存，完整结果仍保存在本房间，可由管家导出");}));
+  $("findForm").onsubmit=event=>{event.preventDefault();void ui(async()=>{closeReader();render();await reportViewport();const result=await room.browser.findInPage(active().id,$("findInput").value,{findNext:true});$("findStatus").textContent=`${result.activeMatchOrdinal} / ${result.matches}`;});};
+  for(const [id,forward] of [["findPrevious",false],["findNext",true]])$(id).onclick=()=>void ui(async()=>{const result=await room.browser.findInPage(active().id,$("findInput").value,{findNext:false,forward});$("findStatus").textContent=`${result.activeMatchOrdinal} / ${result.matches}`;});
+  $("libraryButton").onclick=()=>{$("libraryPanel").hidden=!$("libraryPanel").hidden;$("libraryButton").setAttribute("aria-expanded",String(!$("libraryPanel").hidden));void refreshSaved().catch(failure);scheduleViewport();};
+  for(const kind of ["bookmark","history"]){$(kind+"Search").oninput=()=>{paging[kind]={offset:0,back:[],next:null};void refreshSaved().catch(failure);};$(kind+"Previous").onclick=()=>{paging[kind].offset=paging[kind].back.pop()??0;void refreshSaved().catch(failure);};$(kind+"Next").onclick=()=>{const page=paging[kind];if(page.next!==null){page.back.push(page.offset);page.offset=page.next;}void refreshSaved().catch(failure);};}
+  $("newBookmarkButton").onclick=()=>void ui(()=>editBookmark(null));$("cancelEdit").onclick=()=>closeDialog("bookmarkDialog");$("bookmarkDialog").onclose=dialogClosed;
+  $("bookmarkForm").onsubmit=event=>{event.preventDefault();void ui(()=>work(async()=>{if(editRecord)await library.update(editRecord.id,{revision:editRecord.revision,title:$("editTitle").value,url:$("editUrl").value});else await saveBookmark({url:$("editUrl").value,title:$("editTitle").value});await refreshSaved();await refreshBookmark();closeDialog("bookmarkDialog");toast("收藏已保存");}));};
+  $("undoSavedButton").onclick=()=>void ui(()=>work(async()=>{if(state.lastRemoved){await library.restore(state.lastRemoved);state.lastRemoved=null;await refreshSaved();await refreshBookmark();render();}}));
+  for(const [button,kind] of [["clearBookmarksButton","bookmark"],["clearHistoryButton","history"]])$(button).onclick=()=>void ui(()=>confirm(`清空${kind==="bookmark"?"全部收藏":"全部历史记录"}？此操作无法撤销。`,async()=>{await library.clear(kind);paging[kind]={offset:0,back:[],next:null};state.lastRemoved=null;await refreshSaved();await refreshBookmark();}));
+  $("clearBrowserDataButton").onclick=()=>void ui(()=>confirm("清理此浏览器房间的Cookie、站点存储和缓存？可能需要重新登录。收藏与历史不会删除。",()=>room.browser.clearData()));$("cancelConfirm").onclick=()=>closeDialog("confirmDialog");$("confirmDialog").onclose=dialogClosed;$("acceptConfirm").onclick=()=>void ui(()=>work(async()=>{await confirmOperation?.();closeDialog("confirmDialog");toast("已完成清理");}));
+  $("dismissError").onclick=()=>{$("errorBanner").hidden=true;scheduleViewport();};
+  async function permission(allowed){const request=state.permission;state.permission=null;$("permissionPrompt").hidden=true;scheduleViewport();if(request)await room.browser.respondToPermission(request.requestId,allowed);}
+  $("denyPermissionButton").onclick=()=>void ui(()=>permission(false));$("allowPermissionButton").onclick=()=>void ui(()=>permission(true));
+  room.browser.onPermissionRequest(request=>{state.permission=request;$("permissionTitle").textContent=`${request.label}权限请求`;$("permissionOrigin").textContent=request.origin;$("permissionPrompt").hidden=false;scheduleViewport();});
+  room.browser.onDownload(event=>{const messages={blocked:"下载未获授权",canceled:"已取消下载",started:`开始下载：${event.filename||"文件"}`,completed:`下载完成：${event.filename||"文件"}`,interrupted:`下载中断：${event.filename||"文件"}`,failed:event.message||"下载失败"};if(messages[event.status])toast(messages[event.status],["blocked","interrupted","failed"].includes(event.status));});
+  room.browser.onStateChanged(update);new ResizeObserver(scheduleViewport).observe($("browserSurface"));window.addEventListener("resize",scheduleViewport);
+  document.addEventListener("keydown",event=>{if(event.ctrlKey&&event.key.toLowerCase()==="l"){event.preventDefault();$("addressInput").focus();$("addressInput").select();}if(event.ctrlKey&&event.key.toLowerCase()==="f"){event.preventDefault();$("findInput").focus();}});
+  async function boot(){library=await BrowserLibrary.create({db:room.db,storage:room.storage}).init();const [saved,closed,browser]=await Promise.all([room.storage.get("browser.tabs.v2"),room.storage.get("browser.closed-tabs.v2"),room.browser.getState()]);state.closed=Array.isArray(closed)?closed:[];state.restore=!browser.tabs.some(tab=>tab.url)&&saved?.tabs?.some(tab=>tab.url)?saved:null;update(browser);if(state.browser.permissions.navigate)await ensureTab();state.booting=false;update(state.browser);await refreshSaved();await reportViewport();await registerActions();document.documentElement.dataset.roomReady="true";}
+  boot().catch(error=>{document.documentElement.dataset.roomError=error.message;failure(error);});
 })();

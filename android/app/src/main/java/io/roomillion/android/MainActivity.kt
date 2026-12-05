@@ -15,6 +15,8 @@ import android.os.Build
 import android.graphics.Typeface
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.MotionEvent
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.view.Gravity
@@ -24,6 +26,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -44,6 +47,15 @@ open class MainActivity : Activity() {
     private val aiProviders by lazy { AiProviderCatalog(this) }
     private val diagnostics by lazy { AndroidDiagnosticStore(this) }
     private val style by lazy { WorkbenchStyle(this) }
+    private val shortcuts by lazy { RoomShortcuts(this) }
+    private val shortcutHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingShortcutRoom: String? = null
+    private var shortcutWatchGeneration = 0
+    internal var activeShortcutHelp: AlertDialog? = null
+        private set
+    private var presentedRoomId: String? = null
+    internal var activeRoomMenu: AlertDialog? = null
+        private set
     private val hotspot by lazy { RoomHotspot(this) }
     private var hotspotDialog: AlertDialog? = null
     private var pendingHotspotPermission = false
@@ -52,6 +64,8 @@ open class MainActivity : Activity() {
     private var runtime: RoomRuntime? = null
     private var agentView: RoomAgentView? = null
     private var assistantView: WorkbenchAssistantView? = null
+    internal var scheduleHost: RoomScheduleHost? = null
+        private set
     private val assistantRooms = mutableMapOf<String, RoomRuntime>()
     private val assistantLeases = mutableMapOf<String, Int>()
     private lateinit var retainedViews: android.widget.FrameLayout
@@ -66,6 +80,12 @@ open class MainActivity : Activity() {
     private var roomPermissionDialog: AlertDialog? = null
     private var roomBackCallback: OnBackInvokedCallback? = null
     private var pendingFile: ((Intent?) -> Unit)? = null
+    private var microphoneOwner: RoomRuntime? = null
+    private var microphoneReply: ((Boolean) -> Unit)? = null
+    private var locationOwner: RoomRuntime? = null
+    private var locationReply: ((Boolean) -> Unit)? = null
+    private var locationSystemPending = false
+    private var roomForeground = false
     private data class RoomImport(val generation: Int, val file: File, val openAfterInstall: Boolean)
     private var importGeneration = 0
     private var pendingImport: RoomImport? = null
@@ -89,6 +109,7 @@ open class MainActivity : Activity() {
             removeAllCookies { flush() }
         }
         WebStorage.getInstance().deleteAllData()
+        window.setDecorFitsSystemWindows(false)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         @Suppress("DEPRECATION")
@@ -100,8 +121,16 @@ open class MainActivity : Activity() {
         }
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-            view.setPadding(style.dp(20) + bars.left, style.dp(16) + bars.top,
-                style.dp(20) + bars.right, style.dp(12) + bars.bottom)
+            val cutout = insets.getInsets(WindowInsets.Type.displayCutout())
+            val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
+            if (presentedRoomId != null) {
+                val immersive = roomIsFullscreen()
+                view.setPadding(maxOf(cutout.left, if (immersive) 0 else bars.left),
+                    maxOf(cutout.top, if (immersive) 0 else bars.top),
+                    maxOf(cutout.right, if (immersive) 0 else bars.right),
+                    maxOf(cutout.bottom, keyboard, if (immersive) 0 else bars.bottom))
+            } else view.setPadding(style.dp(20) + bars.left, style.dp(16) + bars.top,
+                style.dp(20) + bars.right, style.dp(12) + maxOf(bars.bottom, keyboard))
             insets
         }
         title = TextView(this).apply {
@@ -122,7 +151,14 @@ open class MainActivity : Activity() {
         root.addView(retainedViews, LinearLayout.LayoutParams(1, 1))
         setContentView(root)
         showHome()
+        if (this !is RoomValidationActivity) {
+            scheduleHost = RoomScheduleHost(this, store, permissions, aiStore, assistantActions, assistantSessions, ::park, { showHome() }, ::openScheduledResult)
+            park(scheduleHost!!.webView)
+            assistantSessions.scheduleCall = { name, args, key -> requireNotNull(scheduleHost).tool(name, args, key) }
+        }
+        val restoredRoom = if (incomingIsWorkbench(intent)) savedInstanceState?.getString("presentedRoom") else null
         handleRoomOpenIntent(intent)
+        if (runtime == null) restoredRoom?.let { openRoom(it) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -132,6 +168,18 @@ open class MainActivity : Activity() {
     }
 
     private fun handleRoomOpenIntent(incoming: Intent) {
+        if (incoming.action == RoomShortcuts.ACTION_OPEN) {
+            setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+            val id = RoomShortcuts.roomId(incoming)
+            if (id == null || store.list().none { it.id == id }) {
+                cancelRoomImport(); showHome(); alert("这个房间尚未安装或已卸载，请先在工作台中导入。")
+            } else {
+                cancelRoomImport()
+                if (presentedRoomId != id || runtime?.room?.id != id) { showHome(); openRoom(id) }
+                shortcuts.used(id)
+            }
+            return
+        }
         if (incoming.action != Intent.ACTION_VIEW) return
         // Consume the request: activity recreation must not repeat a completed installation.
         setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
@@ -142,6 +190,37 @@ open class MainActivity : Activity() {
             return
         }
         startRoomImport(uri, openAfterInstall = true)
+    }
+
+    private fun incomingIsWorkbench(incoming: Intent) = incoming.action == null || incoming.action == Intent.ACTION_MAIN
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        presentedRoomId?.let { outState.putString("presentedRoom", it) }
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun roomIsFullscreen() = presentedRoomId?.let {
+        getSharedPreferences("room-presentation", MODE_PRIVATE).getBoolean(it, true)
+    } == true
+
+    private fun presentRoom(id: String?) {
+        activeRoomMenu?.dismiss(); activeRoomMenu = null
+        presentedRoomId = id
+        title.visibility = if (id == null) View.VISIBLE else View.GONE
+        applyRoomSystemBars()
+        root.requestApplyInsets()
+    }
+
+    private fun applyRoomSystemBars() {
+        window.insetsController?.let { controller ->
+            controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (roomIsFullscreen()) controller.hide(WindowInsets.Type.systemBars()) else controller.show(WindowInsets.Type.systemBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && this !is RoomValidationActivity) applyRoomSystemBars()
     }
 
     private fun button(label: String, tone: WorkbenchStyle.Tone = WorkbenchStyle.Tone.SECONDARY,
@@ -200,6 +279,7 @@ open class MainActivity : Activity() {
     }
 
     private fun showHome() {
+        scheduleHost?.webView?.let { park(it) }
         agentView?.close()
         agentView = null
         roomPermissionDialog?.dismiss()
@@ -224,9 +304,16 @@ open class MainActivity : Activity() {
         ai.addView(style.text(defaultModel?.let { "默认模型：${it.getString("label")}\n已配置 ${models.length()} 个模型，授权后的房间可直接使用。" }
             ?: "配置一次，授权后的房间就能直接使用你的 AI 模型。"))
         ai.addView(button("设置 AI 模型") { showAiSettings() })
+        ai.addView(button(if (RoomNetworkBroker.enabled(this)) "房间联网：已开启 · 点击关闭" else "房间联网：已关闭 · 点击开启") {
+            RoomNetworkBroker.setEnabled(this, !RoomNetworkBroker.enabled(this))
+            (assistantRooms.values.toList() + listOfNotNull(runtime)).distinct().forEach { it.notifyNetworkChanged() }
+            showHome()
+        })
         ai.addView(button("工作台助手 · 让房间为你工作", WorkbenchStyle.Tone.PRIMARY) { openWorkbenchAssistant() })
+        ai.addView(button("定时任务 · 到时自动处理") { showSchedules() })
         list.addView(ai)
         val rooms = store.list()
+        runCatching { shortcuts.sync(rooms) }
         list.addView(style.text("我的房间 · ${rooms.size}", true))
         for (room in rooms) {
             val row = style.card()
@@ -239,12 +326,13 @@ open class MainActivity : Activity() {
             fun actionParams() = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = style.dp(6) }
             actions.addView(button("导出") { chooseExport(room.id) }, actionParams())
             val requested = permissions.requested(room)
-            if (requested.pick || requested.export || requested.ai) {
+            if (requested.pick || requested.export || requested.ai || requested.host || requested.join || requested.microphone || requested.network || requested.credentials || requested.location) {
                 actions.addView(button("权限") { editRoomPermissions(room, false) }, actionParams())
             }
             actions.addView(button("卸载", WorkbenchStyle.Tone.DANGER) { confirmUninstall(room) }, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(actions)
             row.addView(button("AI 修改房间") { openRoomAgent(room.id) })
+            row.addView(button("添加到手机桌面") { pinRoom(room) })
             list.addView(row)
         }
         if (rooms.isEmpty()) list.addView(style.card().apply {
@@ -314,6 +402,7 @@ open class MainActivity : Activity() {
                 worker.execute {
                     val outcome = runCatching {
                         permissions.revoke(room)
+                        RoomCredentialStore(this@MainActivity).removeRoom(room)
                         require(store.uninstall(room.id)) { "房间已不存在" }
                         val draft=File(filesDir,"room-agent/${room.id}")
                         require(draft.canonicalPath.startsWith(File(filesDir,"room-agent").canonicalPath+File.separator))
@@ -534,6 +623,7 @@ open class MainActivity : Activity() {
     }
     private fun parkAssistant() { assistantView?.webView?.let { park(it) } }
     private fun detachCurrentRoom() {
+        presentRoom(null)
         runtime?.let { current -> if ((assistantLeases[current.room.id] ?: 0) > 0) park(current.webView) else { assistantRooms.remove(current.room.id); current.close() } }
         runtime = null
     }
@@ -575,6 +665,21 @@ open class MainActivity : Activity() {
             assistant.webView.evaluateJavascript("window.assistantVisible && window.assistantVisible();", null)
         } catch (e: Exception) { showHome(); alert(e.message ?: "无法打开工作台助手") }
     }
+    private fun showSchedules() {
+        val schedules = scheduleHost ?: return
+        detachCurrentRoom(); parkAssistant(); content.removeAllViews(); title.text = "定时任务"
+        (schedules.webView.parent as? android.view.ViewGroup)?.removeView(schedules.webView)
+        content.addView(schedules.webView, LinearLayout.LayoutParams(-1, 0, 1f)); setRoomBackEnabled(true); schedules.visible()
+    }
+    private fun openScheduledResult(session: String) {
+        scheduleHost?.webView?.let { park(it) }; detachCurrentRoom(); assistantView?.close()
+        assistantView = WorkbenchAssistantView(this, aiStore, assistantSessions, assistantActions, initialSessionId = session)
+        content.removeAllViews(); title.text = "定时任务 · 执行记录"
+        content.addView(button("返回定时任务") { showSchedules() }, columnParams())
+        content.addView(assistantView!!.webView, LinearLayout.LayoutParams(-1, 0, 1f)); setRoomBackEnabled(true)
+    }
+    internal fun roomScheduleRequest(roomId: String, method: String, args: org.json.JSONArray): java.util.concurrent.CompletableFuture<Any> =
+        requireNotNull(scheduleHost) { "定时任务服务不可用" }.request("room:$roomId", method, args)
 
     private fun openRoom(id: String) {
         if (installingRoom) { alert("正在安装房间，请稍候"); return }
@@ -583,7 +688,7 @@ open class MainActivity : Activity() {
             val room = store.readInstalled(id)
             val granted = permissions.read(room)
             val requested = permissions.requested(room)
-            if (granted == null && (requested.pick || requested.export || requested.ai || requested.host || requested.join)) {
+            if (granted == null && (requested.pick || requested.export || requested.ai || requested.host || requested.join || requested.microphone || requested.network || requested.credentials || requested.location || requested.schedules)) {
                 editRoomPermissions(room, true)
                 return
             }
@@ -653,10 +758,22 @@ open class MainActivity : Activity() {
             "导出文件".takeIf { requested.export }?.let { it to "export" },
             aiLabel.takeIf { requested.ai }?.let { it to "ai" },
             "在局域网创建游戏".takeIf { requested.host }?.let { it to "host" },
-            "加入局域网游戏".takeIf { requested.join }?.let { it to "join" }
+            "加入局域网游戏".takeIf { requested.join }?.let { it to "join" },
+            "使用麦克风（通话时还会请求系统授权）".takeIf { requested.microphone }?.let { it to "microphone" },
+            ("连接指定服务：" + RoomCredentialStore.declared(room, "network").joinToString("、")).takeIf { requested.network }?.let { it to "network" },
+            "使用房间独立的加密 API 凭据".takeIf { requested.credentials }?.let { it to "credentials" },
+            "获取大致位置（仅前台单次定位，还需系统授权）".takeIf { requested.location }?.let { it to "location" },
+            "安排房间定时任务（需工作台保持运行）".takeIf { requested.schedules }?.let { it to "schedules" }
         )
-        val selected = booleanArrayOf(existing.pick, existing.export, existing.ai, existing.host, existing.join)
-        val index = mapOf("pick" to 0, "export" to 1, "ai" to 2, "host" to 3, "join" to 4)
+        val selected = booleanArrayOf(existing.pick, existing.export, existing.ai, existing.host, existing.join, existing.microphone, existing.network, existing.credentials, existing.location, existing.schedules)
+        val index = mapOf("pick" to 0, "export" to 1, "ai" to 2, "host" to 3, "join" to 4, "microphone" to 5, "network" to 6, "credentials" to 7, "location" to 8, "schedules" to 9)
+        fun saveGrants(grants: RoomGrants) {
+            try {
+                closeAssistantRoom(room.id)
+                permissions.save(room, grants)
+                if (openAfter) displayRoom(room, grants) else alert("房间授权已更新，下次打开生效")
+            } catch (error: Exception) { alert(error.message ?: "授权保存失败") }
+        }
         AlertDialog.Builder(this).setTitle("${room.name} · 选择允许的能力")
             .setMultiChoiceItems(options.map { it.first }.toTypedArray(),
                 options.map { selected[index.getValue(it.second)] }.toBooleanArray()) { _, choice, checked ->
@@ -671,13 +788,10 @@ open class MainActivity : Activity() {
                     } catch (error: Exception) { alert(error.message ?: "授权保存失败") }
                 }
             }
+            .setNeutralButton("全部允许") { _, _ -> saveGrants(requested) }
             .setPositiveButton("保存") { _, _ ->
-                val grants = RoomGrants(selected[0], selected[1], selected[2], selected[3], selected[4])
-                try {
-                    closeAssistantRoom(room.id)
-                    permissions.save(room, grants)
-                    if (openAfter) displayRoom(room, grants) else alert("房间授权已更新，下次打开生效")
-                } catch (error: Exception) { alert(error.message ?: "授权保存失败") }
+                val grants = RoomGrants(selected[0], selected[1], selected[2], selected[3], selected[4], selected[5], selected[6], selected[7], selected[8], selected[9])
+                saveGrants(grants)
             }.create().also { dialog ->
                 roomPermissionDialog = dialog
                 dialog.setOnDismissListener { if (roomPermissionDialog === dialog) roomPermissionDialog = null }
@@ -692,16 +806,15 @@ open class MainActivity : Activity() {
             content.removeAllViews()
             content.gravity = Gravity.CENTER_HORIZONTAL
             title.text = room.name
-            content.addView(button("返回房间列表") { showHome() }, columnParams())
-            content.addView(button("工作台助手") { openWorkbenchAssistant() }, columnParams())
-            content.addView(button("AI 修改") { openRoomAgent(room.id) }, columnParams())
-            if (grants.ai && aiStore.listPublic().length() > 1) {
-                content.addView(button("切换默认 AI") { showRoomModelPicker() }, columnParams())
-            }
-            if (grants.host || grants.join) content.addView(button("联机与手机热点") { showLanControls() }, columnParams())
             runtime = assistantRooms[room.id]?.takeIf { it.matches(room, grants) } ?: RoomRuntime(this, room, grants, actionHost = assistantActions)
             (runtime!!.webView.parent as? android.view.ViewGroup)?.removeView(runtime!!.webView)
-            content.addView(runtime!!.webView, LinearLayout.LayoutParams(-1, 0, 1f))
+            val surface = FrameLayout(this)
+            surface.addView(runtime!!.webView, FrameLayout.LayoutParams(-1, -1))
+            surface.addView(roomMenuButton(surface, room, grants), FrameLayout.LayoutParams(style.dp(48), style.dp(48), Gravity.TOP or Gravity.END).apply {
+                topMargin = style.dp(8); marginEnd = style.dp(8)
+            })
+            content.addView(surface, LinearLayout.LayoutParams(-1, 0, 1f))
+            presentRoom(room.id)
             setRoomBackEnabled(true)
             recordDiagnostic("room.open", "success")
         } catch (error: Exception) {
@@ -712,6 +825,112 @@ open class MainActivity : Activity() {
             alert(error.message ?: "无法打开房间")
         }
     }
+
+    private fun pinRoom(room: InstalledRoom) {
+        activeShortcutHelp?.dismiss()
+        runCatching { shortcuts.pin(room) }.onSuccess { result ->
+            when (result.state) {
+                RoomShortcutState.REQUESTED -> {
+                    pendingShortcutRoom = room.id
+                    alert("已向手机桌面发出请求，添加成功后会提示；没有确认窗口时可检查快捷方式权限。")
+                    watchShortcut(room.id)
+                }
+                RoomShortcutState.CONFIRMED -> alert("系统已确认添加，请在手机桌面查看房间图标。")
+                else -> showShortcutHelp(room, result)
+            }
+        }.onFailure { showShortcutHelp(room, RoomShortcutResult(RoomShortcutState.UNCONFIRMED, false)) }
+    }
+
+    private fun watchShortcut(roomId: String) {
+        val generation = ++shortcutWatchGeneration
+        fun check() {
+            if (generation != shortcutWatchGeneration || !roomForeground || isFinishing || isDestroyed) return
+            val room = runCatching { store.readInstalled(roomId) }.getOrNull()
+            if (room == null) { pendingShortcutRoom = null; return }
+            val result = runCatching { shortcuts.status(roomId) }.getOrDefault(RoomShortcutResult(RoomShortcutState.UNCONFIRMED, false))
+            if (result.state == RoomShortcutState.CONFIRMED) { pendingShortcutRoom = null; return }
+            if (result.state != RoomShortcutState.REQUESTED && hasWindowFocus()) {
+                pendingShortcutRoom = null; showShortcutHelp(room, result); return
+            }
+            shortcutHandler.postDelayed({ check() }, 800)
+        }
+        shortcutHandler.postDelayed({ check() }, 800)
+    }
+
+    private fun showShortcutHelp(room: InstalledRoom, result: RoomShortcutResult) {
+        pendingShortcutRoom = null; shortcutWatchGeneration++
+        if (isFinishing || isDestroyed) return
+        activeShortcutHelp?.dismiss()
+        val reason = when (result.state) {
+            RoomShortcutState.UNSUPPORTED -> "当前桌面不支持应用直接固定图标。"
+            RoomShortcutState.REJECTED -> "手机桌面没有接受添加请求。"
+            else -> "尚未收到手机桌面的添加确认；这不代表已经添加成功。也可能是确认被取消，或桌面未反馈结果。"
+        }
+        val guidance = if (Build.MANUFACTURER.equals("xiaomi", true) || Build.MANUFACTURER.equals("redmi", true) || Build.BRAND.equals("poco", true))
+            "小米 / HyperOS：进入千万间的应用信息，在“权限管理”或“其他权限”中找到“桌面快捷方式”，设为允许。也请检查桌面布局是否锁定。不同版本入口名称可能不同。"
+            else "请在应用信息或桌面设置中检查是否允许千万间创建桌面快捷方式，并检查桌面布局是否锁定。"
+        val manual = if (result.manualAvailable) "\n\n另一种添加方法：回到手机桌面，长按“千万间”应用图标，在弹出的房间快捷方式中长按“${room.name}”并拖到桌面。房间已加入应用快捷菜单；是否显示和支持拖动由当前桌面决定。" else ""
+        activeShortcutHelp = AlertDialog.Builder(this).setTitle("添加房间到桌面")
+            .setMessage("$reason\n\n$guidance\n开启后返回房间，再点“添加到手机桌面”。$manual")
+            .setPositiveButton("应用权限设置") { _, _ ->
+                runCatching { startActivity(shortcuts.settingsIntent()) }.onFailure { alert("无法打开设置，请长按千万间图标进入应用信息。") }
+            }
+            .setNeutralButton("重新尝试") { _, _ -> pinRoom(room) }
+            .setNegativeButton("稍后", null).create().also { dialog ->
+                dialog.setOnDismissListener { if (activeShortcutHelp === dialog) activeShortcutHelp = null }
+                dialog.show()
+            }
+    }
+
+    private fun showRoomMenu(room: InstalledRoom, grants: RoomGrants) {
+        activeRoomMenu?.dismiss()
+        val choices = mutableListOf<Pair<String, () -> Unit>>(
+            "返回房间列表" to { showHome() },
+            (if (roomIsFullscreen()) "退出全屏" else "进入全屏") to {
+                getSharedPreferences("room-presentation", MODE_PRIVATE).edit().putBoolean(room.id, !roomIsFullscreen()).apply()
+                applyRoomSystemBars(); root.requestApplyInsets()
+            },
+            "添加到手机桌面" to { pinRoom(room) },
+            "工作台助手" to { openWorkbenchAssistant() },
+            "AI 修改" to { openRoomAgent(room.id) }
+        )
+        if (grants.ai && aiStore.listPublic().length() > 1) choices.add("切换默认 AI" to { showRoomModelPicker() })
+        if (grants.host || grants.join) choices.add("联机与手机热点" to { showLanControls() })
+        activeRoomMenu = AlertDialog.Builder(this).setTitle(room.name)
+            .setItems(choices.map { it.first }.toTypedArray()) { _, index -> choices[index].second() }
+            .setNegativeButton("取消", null).create().also { dialog ->
+                dialog.setOnDismissListener { if (activeRoomMenu === dialog) activeRoomMenu = null }
+                dialog.show()
+            }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun roomMenuButton(surface: FrameLayout, room: InstalledRoom, grants: RoomGrants): Button =
+        button("⋯") { showRoomMenu(room, grants) }.apply {
+            contentDescription = "房间菜单"
+            tooltipText = "点击打开菜单，拖动可移动位置"
+            textSize = 24f; setPadding(0, 0, 0, 0); alpha = .86f
+            elevation = style.dp(3).toFloat()
+            var startX = 0f; var startY = 0f; var dx = 0f; var dy = 0f; var moving = false
+            fun clampPosition() {
+                translationX = translationX.coerceIn(-left.toFloat(), (surface.width - right).coerceAtLeast(-left).toFloat())
+                translationY = translationY.coerceIn(-top.toFloat(), (surface.height - bottom).coerceAtLeast(-top).toFloat())
+            }
+            surface.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clampPosition() }
+            setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { startX = event.rawX; startY = event.rawY; dx = translationX; dy = translationY; moving = false; isPressed = true; true }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (kotlin.math.abs(event.rawX - startX) + kotlin.math.abs(event.rawY - startY) > style.dp(8)) moving = true
+                        if (moving) { translationX = dx + event.rawX - startX; translationY = dy + event.rawY - startY; clampPosition(); isPressed = false }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> { isPressed = false; if (!moving) performClick(); true }
+                    MotionEvent.ACTION_CANCEL -> { isPressed = false; true }
+                    else -> false
+                }
+            }
+        }
 
     private fun showLanControls() {
         hotspotDialog?.dismiss()
@@ -773,12 +992,66 @@ open class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7004) {
+            locationSystemPending = false
+            val owner = locationOwner; val reply = locationReply; locationOwner = null; locationReply = null
+            reply?.invoke(owner != null && isForegroundRoom(owner) && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+            return
+        }
+        if (requestCode == 7003) {
+            val owner = microphoneOwner; val reply = microphoneReply; microphoneOwner = null; microphoneReply = null
+            reply?.invoke(owner != null && isForegroundRoom(owner) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            return
+        }
         if (requestCode == 7002 && pendingHotspotPermission) {
             pendingHotspotPermission = false
             val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
             if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) startHotspot()
             else alert("未允许自动创建热点。可以在系统设置手动开启热点，房间仍可通过局域网开房。")
         }
+    }
+
+    internal fun isForegroundRoom(owner: RoomRuntime) = roomForeground && runtime === owner && !isDestroyed && !isFinishing
+    internal fun requestRoomLocation(owner: RoomRuntime, reply: (Boolean) -> Unit) {
+        if (!isForegroundRoom(owner)) { reply(false); return }
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) { reply(true); return }
+        if (locationSystemPending || microphoneReply != null || pendingHotspotPermission) { reply(false); return }
+        locationOwner = owner; locationReply = reply
+        locationSystemPending = true
+        // Some system providers need precise permission for a GPS fix. Keep
+        // approximate permission sufficient for authorization and let users choose;
+        // the broker always rounds coordinates before returning them to a room.
+        val requested = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        try { requestPermissions(requested, 7004) }
+        catch (error: Exception) { locationSystemPending = false; cancelRoomLocation(owner); throw error }
+    }
+    internal fun cancelRoomLocation(owner: RoomRuntime) {
+        if (locationOwner !== owner) return
+        val reply = locationReply; locationOwner = null; locationReply = null; reply?.invoke(false)
+    }
+    internal fun requestRoomMicrophone(owner: RoomRuntime, reply: (Boolean) -> Unit) {
+        if (!isForegroundRoom(owner)) { reply(false); return }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { reply(true); return }
+        if (microphoneReply != null || locationSystemPending) { reply(false); return }
+        microphoneOwner = owner; microphoneReply = reply
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7003)
+    }
+    internal fun cancelRoomMicrophone(owner: RoomRuntime) {
+        if (microphoneOwner !== owner) return
+        val reply = microphoneReply; microphoneOwner = null; microphoneReply = null; reply?.invoke(false)
+    }
+    override fun onStart() {
+        super.onStart(); roomForeground = true; runtime?.resumeMedia()
+        pendingShortcutRoom?.let { watchShortcut(it) }
+    }
+    override fun onStop() {
+        roomForeground = false
+        (assistantRooms.values.toList() + listOfNotNull(runtime)).distinct().forEach { it.suspendLocation() }
+        shortcutWatchGeneration++; shortcutHandler.removeCallbacksAndMessages(null)
+        // A trusted system file picker temporarily covers this Activity while its
+        // room bridge request is still waiting; keep that document alive.
+        if (pendingFile == null) (assistantRooms.values.toList() + listOfNotNull(runtime)).distinct().forEach { it.suspendMediaForBackground() }
+        super.onStop()
     }
 
     private fun showRoomModelPicker() {
@@ -1114,10 +1387,13 @@ open class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        shortcutWatchGeneration++; shortcutHandler.removeCallbacksAndMessages(null)
+        activeShortcutHelp?.dismiss(); activeShortcutHelp = null
         if(this is RoomValidationActivity){worker.shutdownNow();aiWorker.shutdownNow();super.onDestroy();return}
         agentView?.close()
         agentView = null
         assistantView?.close(); assistantView = null
+        scheduleHost?.close(); scheduleHost = null
         assistantActions.close()
         assistantRooms.values.toList().forEach { it.close() }; assistantRooms.clear(); assistantLeases.clear()
         hotspotDialog?.dismiss()
@@ -1128,6 +1404,7 @@ open class MainActivity : Activity() {
         activeRoomModelPicker?.dismiss()
         setRoomBackEnabled(false)
         runtime?.close()
+        activeRoomMenu?.dismiss(); activeRoomMenu = null
         pendingFile = null
         worker.shutdownNow()
         aiWorker.shutdownNow()

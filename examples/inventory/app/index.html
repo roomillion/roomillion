@@ -1,25 +1,16 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>物资台账</title>
-  <link rel="stylesheet" href="./styles.css">
-</head>
-<body>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>物资台账</title><link rel="stylesheet" href="./styles.css"></head><body>
   <main class="page">
-    <header>
-      <div><p class="eyebrow">示例房间</p><h1>物资台账</h1><p>数据保存在本房间独立的 SQLite 中。</p></div>
-      <div class="headerActions"><button id="pickButton" class="secondary">读取文本</button><button id="exportButton" class="secondary">导出 CSV</button></div>
-    </header>
-    <section class="stats"><div><strong id="itemCount">0</strong><span>物资种类</span></div><div><strong id="totalQuantity">0</strong><span>库存总数</span></div><div><strong id="roomIdentity">—</strong><span>独立数据空间</span></div></section>
+    <header><div><p class="eyebrow">把库存，心中有数</p><h1>物资台账</h1><p class="intro">记下物资、及时补货。离线也能用，所有记录自动保存在本机。</p></div><span id="roomIdentity" class="localBadge">本机保存</span></header>
+    <section class="stats" aria-label="库存概览"><article><span>物资种类</span><strong id="itemCount">0</strong><small>不同记录分别管理</small></article><article><span id="totalLabel">库存合计</span><strong id="totalQuantity">0</strong><small id="totalsBreakdown">按单位分别统计</small></article><article class="attention"><span>需要补货</span><strong id="lowCount">0</strong><small>数量不高于预警值</small></article></section>
+    <div class="workspaceTools"><div class="toolGroup"><button id="newItemButton" type="button">＋ 新增物资</button><a class="quiet linkButton" href="#inventoryAi">AI 库存分析</a><button id="pickButton" class="secondary" type="button">导入 CSV</button><button id="resumeImportButton" class="quiet" type="button" hidden>继续上次导入</button><button id="templateButton" class="quiet" type="button">下载模板</button><button id="undoButton" class="quiet" type="button" hidden>撤销上次删除</button></div><div class="toolGroup"><label class="inlineLabel">导出<select id="exportFormat" aria-label="导出格式"><option value="csv">CSV 表格</option><option value="markdown">Markdown 清单</option></select></label><select id="exportScope" aria-label="导出范围"><option value="all">全部物资</option><option value="filtered">当前筛选</option></select><button id="exportButton" class="secondary" type="button">导出清单</button></div></div>
     <section class="layout">
-      <form id="itemForm" class="card formCard"><h2>新增物资</h2><label>物资名称<input name="name" required maxlength="80"></label><label>数量<input name="quantity" type="number" min="0" value="1" required></label><label>备注<textarea name="note" maxlength="500"></textarea></label><button type="submit">保存</button></form>
-      <section class="card listCard"><div class="sectionTitle"><h2>库存记录</h2><button id="aiButton" class="secondary">AI 分析</button></div><div id="items" class="items"></div></section>
+      <form id="itemForm" class="card formCard"><div class="sectionTitle"><h2 id="formTitle">新增物资</h2><button id="cancelEditButton" class="quiet" type="button" hidden>取消编辑</button></div><label>物资名称<input name="name" required maxlength="80" placeholder="例如：打印纸"></label><div class="formRow"><label>数量<input name="quantity" type="number" min="0" step="1" value="1" required></label><label>单位<input name="unit" maxlength="20" value="件" placeholder="件、包、盒……"></label></div><label>预警数量<input name="reorderLevel" type="number" min="0" step="1" value="0" required><small>库存达到或低于这个数时，提醒补货。</small></label><label>备注<textarea name="note" maxlength="500" placeholder="存放位置、规格或采购提醒"></textarea></label><button id="saveButton" type="submit">保存物资</button><p id="formHint" class="muted">同名物资可分别登记；修改已有记录请点“编辑”。</p></form>
+      <section class="card listCard"><div class="sectionTitle"><div><p class="eyebrow">库存一览</p><h2>我的物资</h2></div><span id="resultCount" class="countPill">0 条</span></div><div class="filters"><label class="search"><span class="srOnly">搜索名称、备注或单位</span><input id="searchInput" type="search" placeholder="搜索名称、备注或单位"></label><select id="stockFilter" aria-label="库存筛选"><option value="all">全部库存</option><option value="low">需要补货</option><option value="zero">库存为零</option></select><select id="sortSelect" aria-label="排序"><option value="newest">最近添加</option><option value="name">名称顺序</option><option value="quantity-asc">数量从少到多</option><option value="quantity-desc">数量从多到少</option></select><button id="clearFiltersButton" class="quiet" type="button" hidden>清除筛选</button></div><div id="items" class="items" aria-live="polite"></div><div class="pagination"><button id="previousButton" class="quiet" type="button">上一页</button><span id="pageLabel"></span><button id="nextButton" class="quiet" type="button">下一页</button></div></section>
     </section>
-    <section id="output" class="output" hidden></section>
-    <p id="status" role="status"></p>
+    <section id="inventoryAi" class="card aiCard"><div><p class="eyebrow">让 AI 帮你看一眼</p><h2>库存分析</h2><p id="aiHint" class="muted">检查缺货、采购和备注中的注意事项。</p></div><div class="toolGroup"><select id="modelSelect" aria-label="分析模型"></select><button id="aiButton" type="button">AI 分析</button><button id="stopAiButton" class="secondary" type="button" hidden>停止</button></div><section id="output" class="output" hidden><p id="analysisMeta" class="muted"></p><div id="analysisText"></div></section></section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <dialog id="importDialog"><section class="importSheet"><div class="sectionTitle"><div><p class="eyebrow">先检查，再导入</p><h2>导入物资</h2></div><button id="closeImportButton" class="quiet" type="button">关闭</button></div><p id="importSummary"></p><p class="muted">追加新记录，不覆盖现有库存。同名记录也会单独添加；同一批次重试不会重复导入。</p><div id="importPreview" class="previewList"></div><p id="importStatus" role="status"></p><div class="toolGroup"><button id="confirmImportButton" type="button">确认导入</button><button id="stopImportButton" class="secondary" type="button" hidden>暂停导入</button></div></section></dialog>
   </main>
-  <script src="./app.js"></script>
-</body>
-</html>
+  <script src="/_modules/data.csv@1/papaparse.min.js"></script><script src="./inventory-core.js"></script><script src="./app.js"></script>
+</body></html>

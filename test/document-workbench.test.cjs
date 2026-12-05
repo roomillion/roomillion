@@ -100,7 +100,7 @@ test("official document room browses five formats and exercises both directions 
       { type: "assertText", selector: "#preview", value: "演示文稿第二页" },
 
       { type: "click", selector: "#openFile" },
-      { type: "wait", ms: 1000 },
+      { type: "wait", ms: 4000 },
       { type: "assertText", selector: "#fileName", value: "sample.pdf" },
       { type: "assertExists", selector: ".pdfCanvas" },
       { type: "click", selector: "#nextPage" },

@@ -3,7 +3,21 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { canUseProfile, credentialStatus, importNotices, shouldSubmitAgentPrompt } = require("../src/renderer/workbench-presentation.js");
+const vm = require("node:vm");
+const { canUseProfile, credentialStatus, importNotices, shouldSubmitAgentPrompt, orderRooms } = require("../src/renderer/workbench-presentation.js");
+
+test("a delayed settings close does not clear a newly reopened AI model editor", () => {
+  const source = fs.readFileSync(path.resolve(__dirname, "../src/renderer/app.js"), "utf8");
+  const handler = source.match(/elements\.aiUtilityDialog\.addEventListener\("close", \(\) => \{([\s\S]*?)\n\}\);/)[1];
+  const state = { editingAiUtilityKind: "intuition", editingAiUtilityProfileId: "second", creatingAiUtilityProfile: true, aiUtilityReturnTarget: "provider" };
+  const elements = { aiUtilityDialog: { open: true } }; let restored = 0;
+  const context = { state, elements, restoreActiveRoomAfterDialog: () => { restored++; } };
+  vm.runInNewContext(`(() => {${handler}})()`, context);
+  assert.equal(state.editingAiUtilityProfileId, "second"); assert.equal(restored, 0);
+  elements.aiUtilityDialog.open = false;
+  vm.runInNewContext(`(() => {${handler}})()`, context);
+  assert.equal(state.editingAiUtilityProfileId, null); assert.equal(restored, 1);
+});
 test("stored credentials are not equated with usable credentials; local anonymous gateways remain supported", () => {
   const profile = { baseUrl: "https://example.test/v1", hasStoredKey: true };
   assert.equal(canUseProfile(profile), false);
@@ -85,4 +99,24 @@ test("AI settings expose separate embedding, rerank and Jev capability configura
   assert.match(roomPreload, /rerank: \(query, documents/);
   assert.match(roomPreload, /intuition: \(state, questions/);
   assert.match(roomPreload, /getCapabilities:/);
+});
+
+test("orderRooms applies the persisted drag order, appends unknown rooms, and ignores stale ids", () => {
+  const rooms = [
+    { id: "cn.a", name: "物资台账" },
+    { id: "cn.b", name: "会议行动项" },
+    { id: "cn.c", name: "AI 辩论场" }
+  ];
+  assert.deepEqual(orderRooms(rooms, ["cn.c", "cn.a"]).map(room => room.id), ["cn.c", "cn.a", "cn.b"]);
+  assert.deepEqual(orderRooms(rooms, []).map(room => room.id), ["cn.a", "cn.b", "cn.c"]);
+  assert.deepEqual(orderRooms(rooms, undefined).map(room => room.id), ["cn.a", "cn.b", "cn.c"]);
+  // 陈旧 ID（已卸载房间）被忽略，不影响现存顺序
+  assert.deepEqual(orderRooms(rooms, ["cn.gone", "cn.b"]).map(room => room.id), ["cn.b", "cn.a", "cn.c"]);
+  // 稳定性：同一 rank 的房间保持原有相对顺序；非法输入回退原序
+  assert.deepEqual(orderRooms(rooms, ["cn.b", "cn.b", "cn.a"]).map(room => room.id), ["cn.b", "cn.a", "cn.c"]);
+  assert.deepEqual(orderRooms(rooms, "not-an-array").map(room => room.id), ["cn.a", "cn.b", "cn.c"]);
+  assert.deepEqual(orderRooms([], ["cn.a"]), []);
+  // 返回新数组，不改动入参
+  assert.equal(orderRooms(rooms, ["cn.c", "cn.a"]) === rooms, false);
+  assert.deepEqual(rooms.map(room => room.id), ["cn.a", "cn.b", "cn.c"]);
 });

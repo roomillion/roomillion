@@ -11,10 +11,11 @@
     <header class="topbar">
       <div class="brand">
         <span class="brandMark">测</span>
-        <div><p class="eyebrow">HARNESS MODEL BENCHMARK</p><h1>AI模型能力测试</h1><p>用房间生成场景，测聊天理解与图片识别的真实适配度。</p></div>
+        <div><p class="eyebrow">同一组题目，认真比较</p><h1>AI模型能力测试</h1><p>比较模型在固定任务中的表现，查看每道题的原始回答和规则得分。</p></div>
       </div>
       <div class="privacy"><span id="connectionDot"></span><div><strong id="connectionLabel">正在读取模型</strong><small>密钥与服务地址始终留在主工作台</small></div></div>
     </header>
+    <nav class="benchmarkLinks" aria-label="快速跳转"><a href="#benchmarkSetup">评测设置</a><a href="#benchmarkLive">本次结果</a><a href="#benchmarkHistory">历史与比较</a></nav>
 
     <section class="scoreStrip">
       <article><small>当前得分</small><strong id="currentScore">—</strong><span id="currentGrade">尚未评测</span></article>
@@ -24,29 +25,29 @@
     </section>
 
     <section class="workspace">
-      <aside class="setupPanel panel">
-        <div class="panelTitle"><div><p class="eyebrow">TEST SETUP</p><h2>评测设置</h2></div><div class="panelActions"><span class="suiteBadge">题库 v1.0</span><button id="manageCustomCases" class="textButton framed" type="button">自定义题目</button></div></div>
-        <label>主工作台模型<select id="benchmarkModel"></select></label>
+      <aside id="benchmarkSetup" class="setupPanel panel">
+        <div class="panelTitle"><div><p class="eyebrow">选择模型与题目</p><h2>评测设置</h2></div><div class="panelActions"><span class="suiteBadge">题库 v1.1</span><button id="manageCustomCases" class="textButton framed" type="button">自定义题目</button></div></div>
+        <label>主工作台模型<select id="benchmarkModel"></select></label><button id="refreshBenchmarkModels" class="textButton framed" type="button">刷新模型</button>
         <div id="modelCard" class="modelCard"><strong>等待模型目录</strong><p>请先在 AI 能力中心配置模型。</p></div>
         <label>评测类别<select id="benchmarkCategory"><option value="comprehensive">综合能力 · 聊天 60% / 图片 40%</option><option value="chat">聊天能力 · 只测文本</option><option value="vision">图片识别 · 只测视觉</option></select></label>
-        <label>评测等级<select id="benchmarkLevel"><option value="quick">快速 · 最低 Token</option><option value="standard" selected>标准 · 推荐</option><option value="deep">深度 · 更稳定</option></select></label>
+        <label>评测等级<select id="benchmarkLevel"><option value="quick">快速 · 更省用量</option><option value="standard" selected>标准 · 推荐</option><option value="deep">深度 · 更多题目</option></select></label>
         <section class="budgetCard">
           <div><span>预计消耗</span><strong id="tokenEstimate">约 3,000–7,000 Token</strong></div>
           <div><span>测试项目</span><strong id="caseEstimate">6 项</strong></div>
           <p id="budgetNote">实际计费取决于模型分词、图片计价和返回长度，完成后以 Provider 返回值优先记录。</p>
         </section>
         <button id="startBenchmark" class="primaryButton" type="button" disabled>开始标准综合评测</button>
-        <button id="stopBenchmark" class="secondaryButton" type="button" hidden>完成当前题后停止</button>
+        <button id="stopBenchmark" class="secondaryButton" type="button" hidden>停止并保留进度</button>
         <p id="setupHint" class="hint">至少配置一个可用模型后才能开始。</p>
       </aside>
 
-      <section class="runPanel panel">
+      <section id="benchmarkLive" class="runPanel panel">
         <div class="panelTitle runTitle"><div><p class="eyebrow">LIVE EVALUATION</p><h2>本次评测</h2></div><span id="benchmarkStatus" class="statusBadge idle">待开始</span></div>
         <div class="progressBlock"><div><span id="progressLabel">尚未开始</span><strong id="progressText">0 / 0</strong></div><div class="progressTrack"><i id="progressFill"></i></div></div>
         <div id="caseList" class="caseList" aria-live="polite">
           <div class="emptyState"><span>AI</span><h3>选择模型与评测档位</h3><p>系统会发送固定题目与程序生成的离线测试图，自动评分并写入排行榜。</p></div>
         </div>
-        <section class="methodNote"><strong>评分边界</strong><p>固定答案题采用本地确定性规则评分，不让另一个 AI 当裁判。评测完成后可点击任一题目查看原题与原始回答。</p></section>
+        <section class="methodNote"><strong>这些分数代表什么？</strong><p>按固定答案或自定义规则评分，不使用另一个 AI 当裁判。它反映模型完成这些题目的程度，不代表模型的全部能力。相同题集和设置才能直接比较；请求失败会单独标明。点击题目可查看原始回答。</p></section>
       </section>
 
       <aside class="rankingPanel panel">
@@ -57,9 +58,19 @@
         <footer class="rankingFooter"><span>点击成绩可查看本次设置、每个问题、模型原始回答与评分</span></footer>
       </aside>
     </section>
+    <section id="benchmarkHistory" class="panel historyPanel">
+      <div class="panelTitle"><div><p class="eyebrow">每次尝试，都有记录</p><h2>评测历史与比较</h2></div><button id="refreshHistory" class="textButton framed" type="button">刷新记录</button></div>
+      <div class="historyToolbar"><label>查看范围<select id="historyStatus"><option value="">全部状态</option><option value="completed">已完成</option><option value="stopped">已停止</option><option value="interrupted">已中断</option><option value="failed">运行失败</option></select></label><label>报告格式<select id="reportFormat"><option value="markdown">Markdown 文本</option><option value="json">JSON 完整数据</option></select></label></div>
+      <p class="hint">每道题结束后自动保存。停止或重开房间后，可以继续未完成的题；完整且没有请求失败的记录才进入排行榜。继续时若题目或模型已改变，请保留原记录并新建评测。</p>
+      <div class="historyToolbar"><button id="compareSelected" class="secondaryButton compact" type="button" disabled>比较选中记录</button><button id="clearComparison" class="textButton framed" type="button">清除选择</button><span id="comparisonCount" class="hint">选择2–4条记录比较</span></div>
+      <div id="historyList" class="historyList"></div>
+      <div class="historyToolbar pagination"><button id="historyPrevious" class="secondaryButton compact" type="button">上一页</button><span id="historyPage" class="hint"></span><button id="historyNext" class="secondaryButton compact" type="button">下一页</button></div>
+      <section id="comparisonResult" class="comparisonResult" hidden></section>
+    </section>
     <dialog id="resultDetailDialog" class="modalDialog detailDialog">
       <header class="modalHeader"><div><p class="eyebrow">EVALUATION TRACE</p><h2 id="resultDetailTitle">评测详情</h2></div><button id="closeResultDetail" class="iconButton" type="button" aria-label="关闭">×</button></header>
       <section id="resultDetailSummary" class="detailSummary"></section>
+      <div class="detailToolbar"><button id="exportDetailedRun" class="secondaryButton compact" type="button">导出整次报告</button></div>
       <section id="resultDetailCases" class="detailCases"></section>
     </dialog>
     <dialog id="customCaseDialog" class="modalDialog customDialog">
@@ -81,6 +92,6 @@
     </dialog>
     <div id="toast" class="toast" role="status"></div>
   </main>
-  <script src="./app.js"></script>
+  <script src="./benchmark-rules.js"></script><script src="./benchmark-core.js"></script><script src="./app.js"></script>
 </body>
 </html>

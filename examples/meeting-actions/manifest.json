@@ -2,7 +2,7 @@
   "formatVersion": "0.1",
   "id": "cn.zhibian.example.meeting-actions",
   "name": "会议行动项",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "publisher": {
     "id": "cn.zhibian",
     "name": "千万间 Roomillion"
@@ -31,14 +31,66 @@
   "actions": [
     {
       "id": "list",
-      "name": "查询行动项",
-      "description": "查询会议行动项，可按标题搜索。",
+      "name": "查询行动项与推进概览",
+      "description": "支持关键词、准确负责人、状态、期限、优先级、排序及分页。rows 为本页结果，total 为匹配总数，nextOffset 为下一页；summary 统计全部事项，含 asOf 当地日期和负责人列表。",
       "effect": "read",
       "inputSchema": {
         "type": "object",
         "properties": {
           "query": {
-            "type": "string"
+            "type": "string",
+            "description": "事项、负责人或说明关键词",
+            "maxLength": 200
+          },
+          "owner": {
+            "type": "string",
+            "description": "准确负责人名称；空字符串查询待指派",
+            "maxLength": 60
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "all",
+              "open",
+              "done"
+            ]
+          },
+          "due": {
+            "type": "string",
+            "enum": [
+              "all",
+              "overdue",
+              "today",
+              "week",
+              "undated"
+            ],
+            "description": "week 表示从当天起未来七天，只筛选未完成事项"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "all",
+              "高",
+              "中",
+              "低"
+            ]
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "due",
+              "priority",
+              "newest"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
           }
         },
         "required": [],
@@ -48,22 +100,26 @@
     {
       "id": "add",
       "name": "添加行动项",
-      "description": "新增事项，指定负责人、截止日期和优先级。",
+      "description": "新增事项并返回完整记录及 revision。只有 title 必填；没有明确负责人或期限时留空，不要猜测。默认中优先级、进行中。",
       "effect": "write",
       "inputSchema": {
         "type": "object",
         "properties": {
           "title": {
             "type": "string",
+            "description": "需要推进的事项",
+            "maxLength": 120,
             "minLength": 1
           },
           "owner": {
             "type": "string",
-            "minLength": 1
+            "description": "可省略或留空，表示待指派；不要编造人名",
+            "maxLength": 60
           },
           "dueDate": {
             "type": "string",
-            "description": "YYYY-MM-DD"
+            "description": "真实 YYYY-MM-DD 日期；可省略或空字符串表示待定",
+            "maxLength": 10
           },
           "priority": {
             "type": "string",
@@ -72,21 +128,89 @@
               "中",
               "低"
             ]
+          },
+          "note": {
+            "type": "string",
+            "description": "完成标准、背景或补充说明",
+            "maxLength": 2000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done"
+            ]
           }
         },
         "required": [
-          "title",
-          "owner",
-          "dueDate",
-          "priority"
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "update",
+      "name": "编辑行动项",
+      "description": "按 id 修改事项、负责人、期限、优先级或说明。只传需要修改的字段；expectedRevision 可避免覆盖其他操作的新修改。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "description": "需要推进的事项",
+            "maxLength": 120,
+            "minLength": 1
+          },
+          "owner": {
+            "type": "string",
+            "description": "可省略或留空，表示待指派；不要编造人名",
+            "maxLength": 60
+          },
+          "dueDate": {
+            "type": "string",
+            "description": "真实 YYYY-MM-DD 日期；可省略或空字符串表示待定",
+            "maxLength": 10
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "高",
+              "中",
+              "低"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "description": "完成标准、背景或补充说明",
+            "maxLength": 2000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done"
+            ]
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
         ],
         "additionalProperties": false
       }
     },
     {
       "id": "set-status",
-      "name": "调整事项进度",
-      "description": "按 ID 标为完成或重新打开。",
+      "name": "更新事项状态",
+      "description": "按 id 标为 done 或重新打开为 open；不改变标题、负责人或期限。",
       "effect": "write",
       "inputSchema": {
         "type": "object",
@@ -111,9 +235,41 @@
       }
     },
     {
+      "id": "set-many-status",
+      "name": "批量更新事项状态",
+      "description": "一次更新 1–200 条已查询的事项，可完成或重新打开。部分编号不存在时不修改任何事项。返回 ids、status 和 count。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done"
+            ]
+          }
+        },
+        "required": [
+          "ids",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "remove",
       "name": "删除行动项",
-      "description": "删除指定 ID 的行动项。",
+      "description": "删除指定编号的事项，可撤销最近一次删除。",
       "effect": "destructive",
       "inputSchema": {
         "type": "object",
@@ -130,13 +286,95 @@
       }
     },
     {
+      "id": "remove-many",
+      "name": "批量删除行动项",
+      "description": "删除已确认的若干事项，1–200个不同编号。全部编号存在才执行；可通过 restore-last-deletion 恢复这一批。",
+      "effect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "restore-last-deletion",
+      "name": "撤销上次删除",
+      "description": "恢复最近一次单条或批量删除，保留原编号，不覆盖已经存在的记录。",
+      "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "export",
-      "name": "生成会议行动清单",
-      "description": "生成 CSV 或 Markdown 制品，可交给文档房间转换。",
+      "name": "生成行动清单文件",
+      "description": "生成全部或明确筛选条件的 CSV/Markdown 制品，包含负责人、期限、优先级、状态和补充说明。返回 count 和 artifacts，可交文档房间转 PDF；不弹出文件窗口。",
       "effect": "write",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "query": {
+            "type": "string",
+            "description": "事项、负责人或说明关键词",
+            "maxLength": 200
+          },
+          "owner": {
+            "type": "string",
+            "description": "准确负责人名称；空字符串查询待指派",
+            "maxLength": 60
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "all",
+              "open",
+              "done"
+            ]
+          },
+          "due": {
+            "type": "string",
+            "enum": [
+              "all",
+              "overdue",
+              "today",
+              "week",
+              "undated"
+            ],
+            "description": "week 表示从当天起未来七天，只筛选未完成事项"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "all",
+              "高",
+              "中",
+              "低"
+            ]
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "due",
+              "priority",
+              "newest"
+            ]
+          },
           "format": {
             "type": "string",
             "enum": [
@@ -154,8 +392,71 @@
     {
       "id": "brief",
       "name": "生成 AI 推进简报",
-      "description": "使用本房间配置的 AI 生成中文简报，需要 AI 权限和已配置模型。",
+      "description": "依据当前全部数据或筛选后的全部匹配项生成简报，按真实当地日期识别逾期，并指出待指派/期限未定事项。保存文本和 Markdown 制品；可指定 profileId；不改事项。停止保留上次已保存简报。",
       "effect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "事项、负责人或说明关键词",
+            "maxLength": 200
+          },
+          "owner": {
+            "type": "string",
+            "description": "准确负责人名称；空字符串查询待指派",
+            "maxLength": 60
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "all",
+              "open",
+              "done"
+            ]
+          },
+          "due": {
+            "type": "string",
+            "enum": [
+              "all",
+              "overdue",
+              "today",
+              "week",
+              "undated"
+            ],
+            "description": "week 表示从当天起未来七天，只筛选未完成事项"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "all",
+              "高",
+              "中",
+              "低"
+            ]
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "due",
+              "priority",
+              "newest"
+            ]
+          },
+          "profileId": {
+            "type": "string",
+            "description": "工作台模型配置 ID"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "get-brief",
+      "name": "查看已保存简报",
+      "description": "返回最近一次已保存简报的文本、模型、生成时间和当时事项数量，没有时 brief 为 null；不会重复调用 AI。",
+      "effect": "read",
       "inputSchema": {
         "type": "object",
         "properties": {},

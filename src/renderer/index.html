@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' room: data: blob:; object-src 'none'; base-uri 'none'">
   <title>千万间 Roomillion</title>
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./schedules.css">
 </head>
 <body>
   <div id="windowTitlebar" class="windowTitlebar" aria-label="窗口拖动栏">
@@ -35,6 +36,7 @@
       <div id="roomList" class="roomList"></div>
 
       <div class="sidebarFooter">
+        <button id="schedulesButton" class="secondaryButton" type="button" title="安排房间和 AI 助手到时自动处理任务">定时任务</button>
         <button id="workbenchSettingsButton" class="settingsButton" title="设置"><span class="settingsGlyph" aria-hidden="true">设<span class="statusDot" id="providerDot"></span><span class="statusDot networkDot" id="networkDot"></span></span><span class="settingsLabel"><strong>设置</strong><small id="settingsSummary">外观 · AI · 联网</small></span></button>
         <p id="environmentSummary"></p>
       </div>
@@ -56,6 +58,8 @@
           <div id="headerMoreWrap" class="headerMoreWrap">
             <button id="headerMoreButton" class="iconButton headerMoreButton" type="button" disabled aria-haspopup="menu" aria-expanded="false" title="更多房间操作">更多 <span aria-hidden="true">⌄</span></button>
             <div id="headerMoreMenu" class="headerMoreMenu" role="menu" hidden>
+              <button id="openAnotherRoomButton" class="headerMenuAction" type="button">再开一个<span>空白内容，单独保存</span></button>
+              <button id="renameRoomPageButton" class="headerMenuAction" type="button">重命名页面<span>只改这一份的名称</span></button>
               <button id="backupButton" class="headerMenuAction" disabled title="备份当前房间数据">备份数据<span>导出加密 .zdata</span></button>
               <button id="restoreButton" class="headerMenuAction" disabled title="从 .zdata 恢复当前房间数据">恢复数据<span>从加密备份恢复</span></button>
               <button id="exportButton" class="headerMenuAction" disabled title="导出当前房间">导出房间<span>可选仅应用或包含数据</span></button>
@@ -121,7 +125,7 @@
       <section class="inspectionSection"><div class="sectionTitleRow"><h3>请求的能力</h3><small>未知来源的敏感能力默认关闭</small></div><div id="importPermissions" class="permissionList"></div></section>
       <details class="packageDetails"><summary>包与完整性详情</summary><dl id="importPackageDetails"></dl></details>
       <div id="importStatus" class="inlineStatus"></div>
-      <div class="modalActions"><button type="button" id="cancelImportButton" class="secondaryButton">取消</button><span class="spacer"></span><button type="submit" id="confirmImportButton" class="primaryButton compact">确认并安装</button></div>
+      <div class="modalActions importActions"><button type="button" id="cancelImportButton" class="secondaryButton">取消</button><span class="spacer"></span><button type="submit" id="confirmImportButton" class="secondaryButton">确认并安装</button><button type="submit" id="allowAllImportButton" class="primaryButton compact" title="允许这个房间申请的全部能力，并继续安装">全部允许并安装</button></div>
     </form>
   </dialog>
 
@@ -530,13 +534,47 @@
     </div>
   </dialog>
   <div id="roomContextMenu" class="contextMenu" role="menu" aria-label="房间操作" hidden>
+    <button type="button" data-room-context-action="another" role="menuitem">再开一个</button>
+    <button type="button" data-room-context-action="rename" role="menuitem">重命名页面</button>
+    <button type="button" data-room-context-action="shortcut" role="menuitem">创建桌面快捷方式</button>
     <button type="button" data-room-context-action="export" role="menuitem">导出房间</button>
     <button type="button" class="danger" data-room-context-action="uninstall" role="menuitem">卸载房间</button>
+    <button type="button" class="danger" data-room-context-action="delete-instance" role="menuitem" hidden>删除这一份及其内容</button>
   </div>
+  <dialog id="roomPageNameDialog" class="dialog compactDialog">
+    <form id="roomPageNameForm">
+      <h2>重命名页面</h2><p>只改变这一份页面的名称，不修改房间程序。</p>
+      <label>页面名称<input id="roomPageNameInput" maxlength="80" required autocomplete="off"></label>
+      <div class="dialogActions"><button id="roomPageNameCancel" type="button">取消</button><button type="submit">保存</button></div>
+    </form>
+  </dialog>
   <div id="dropOverlay" class="dropOverlay"><div><strong>松开即可检查房间</strong><span>应用与应用+数据统一使用 `.room`，导入前不会安装或授予权限</span></div></div>
+  <dialog id="schedulesDialog" class="modal schedulesModal">
+    <div class="schedulePage">
+      <div class="modalHeader"><div><p class="eyebrow">自动安排</p><h2>定时任务</h2></div><button id="scheduleClose" class="closeButton" type="button" aria-label="关闭定时任务">×</button></div>
+      <p id="scheduleNotice" class="modalIntro"></p>
+      <div class="scheduleToolbar"><button id="scheduleNew" type="button" class="primaryButton compact">添加任务</button><button id="scheduleRefresh" type="button" class="secondaryButton">刷新</button></div>
+      <details id="scheduleEditor" class="scheduleEditor"><summary>任务设置</summary>
+        <form id="scheduleForm">
+          <label>任务名称<input id="scheduleTitle" maxlength="200" required placeholder="例如：每天整理今日待办"></label>
+          <div class="scheduleGrid"><label>执行方式<select id="scheduleType"><option value="assistant">让 AI 助手处理</option><option value="room">执行房间功能</option></select></label><label>重复方式<select id="scheduleKind"><option value="once">只执行一次</option><option value="interval">按间隔重复</option><option value="daily">每天</option><option value="weekly">每周</option></select></label></div>
+          <div id="scheduleAssistantFields"><label>到时让助手做什么<textarea id="schedulePrompt" rows="3" maxlength="20000" placeholder="写下完整需求，例如：使用待办房间整理今天未完成的事项，给出一份简报。"></textarea></label><label>AI 模型<select id="scheduleModel"><option value="">工作台默认模型</option></select></label></div>
+          <div id="scheduleRoomFields" hidden><div class="scheduleGrid"><label>房间<select id="scheduleRoom"></select></label><label>功能<select id="scheduleAction"></select></label></div><p id="scheduleActionHelp" class="modalIntro"></p><details><summary>功能参数</summary><label>按房间接口填写 JSON 对象<textarea id="scheduleInput" rows="4" spellcheck="false">{}</textarea></label><pre id="scheduleSchema"></pre></details></div>
+          <div id="scheduleOnceFields"><label>执行时间（本机时间）<input id="scheduleAt" type="datetime-local"></label></div>
+          <div id="scheduleIntervalFields" hidden><label>间隔分钟数<input id="scheduleMinutes" type="number" min="1" max="525600" value="60"></label></div>
+          <div id="scheduleCalendarFields" hidden><div class="scheduleGrid"><label>执行时刻<input id="scheduleTime" type="time" value="09:00"></label><label>时区<input id="scheduleTimezone" placeholder="Asia/Shanghai"></label></div><div id="scheduleDays" class="scheduleDays" hidden><label><input type="checkbox" value="1">周一</label><label><input type="checkbox" value="2">周二</label><label><input type="checkbox" value="3">周三</label><label><input type="checkbox" value="4">周四</label><label><input type="checkbox" value="5">周五</label><label><input type="checkbox" value="6">周六</label><label><input type="checkbox" value="7">周日</label></div></div>
+          <label class="scheduleEnabled"><input id="scheduleEnabled" type="checkbox" checked>保存后启用</label>
+          <div class="scheduleToolbar"><button id="scheduleSave" type="submit" class="primaryButton compact">保存任务</button><button id="scheduleCancelEdit" type="button" class="secondaryButton">取消编辑</button></div>
+        </form>
+      </details>
+      <p id="scheduleStatus" class="inlineStatus" role="status" aria-live="polite"></p>
+      <div id="scheduleList" class="scheduleList"></div>
+    </div>
+  </dialog>
   <script src="./agent-rich-text.js"></script>
   <script src="./workbench-presentation.js"></script>
   <script src="./app.js"></script>
   <script src="./workbench-assistant.js"></script>
+  <script src="./schedules-ui.js"></script>
 </body>
 </html>

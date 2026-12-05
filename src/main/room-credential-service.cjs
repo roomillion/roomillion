@@ -2,6 +2,7 @@
 
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { normalizeNetworkOrigin } = require("./manifest.cjs");
 
 const CREDENTIAL_ALIAS_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
@@ -15,13 +16,19 @@ function roomCredentialAliases(room) {
 }
 
 class RoomCredentialService {
-  constructor(dataRoot, { secureStorage = null } = {}) {
-    this.root = path.join(path.resolve(dataRoot), "room-credentials");
+  constructor(dataRoot, { secureStorage = null, scope = null } = {}) {
+    if (scope !== null && !/^[a-f0-9]{64}$/.test(scope)) throw new Error("凭据作用域无效");
+    this.scope = scope;
+    this.baseRoot = path.join(path.resolve(dataRoot), "room-credentials");
+    this.root = scope ? path.join(this.baseRoot, "scopes", scope) : this.baseRoot;
+    this.dataRoot = dataRoot;
+    this.scopes = new Map();
     this.indexPath = path.join(this.root, "index.json");
     this.secretRoot = path.join(this.root, "secrets");
     this.secureStorage = secureStorage;
     this.items = new Map();
     this.values = new Map();
+    this.mutation = Promise.resolve();
   }
   encryptionAvailable() { try { return Boolean(this.secureStorage?.isEncryptionAvailable?.()); } catch { return false; } }
   secretPath(alias) { return path.join(this.secretRoot, `${normalizeAlias(alias)}.bin`); }
@@ -41,6 +48,14 @@ class RoomCredentialService {
         } catch {}
       }
     } catch (error) { if (error.code !== "ENOENT") throw error; await this.saveIndex(); }
+    if (!this.scope) {
+      const entries = await fsp.readdir(path.join(this.root, "scopes"), { withFileTypes: true }).catch(error => { if (error.code === "ENOENT") return []; throw error; });
+      for (const entry of entries) {
+        if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue;
+        const store = await new RoomCredentialService(this.dataRoot, { secureStorage: this.secureStorage, scope: entry.name }).init();
+        this.scopes.set(entry.name, store);
+      }
+    }
     return this;
   }
   normalizeMetadata(input) {
@@ -54,7 +69,47 @@ class RoomCredentialService {
   }
   publicItem(item) { return Object.freeze({ ...clone(item), available: this.values.has(item.alias), secureStorageAvailable: this.encryptionAvailable() }); }
   list() { return [...this.items.values()].map((item) => this.publicItem(item)); }
-  listForRoom(room) { const allowed = roomCredentialAliases(room); return [...allowed].map((alias) => this.items.get(alias)).filter(Boolean).map((item) => this.publicItem(item)); }
+  scopeKey(room) {
+    if (typeof room?.id !== "string" || !/^[a-z0-9.-]{1,64}$/.test(room.id)) throw new Error("房间凭据身份无效");
+    return crypto.createHash("sha256").update(room.id).digest("hex");
+  }
+  listForRoom(room) {
+    const owned = this.scopes.get(this.scopeKey(room));
+    return [...roomCredentialAliases(room)].flatMap(alias => {
+      const store = owned?.items.has(alias) ? owned : this;
+      const item = store.items.get(alias);
+      return item ? [{ ...store.publicItem(item), roomOwned: store !== this }] : [];
+    });
+  }
+  assertRoomAlias(room, rawAlias) {
+    const alias = normalizeAlias(rawAlias);
+    if (!roomCredentialAliases(room).has(alias)) throw new Error(`房间没有凭据权限：${alias}`);
+    return alias;
+  }
+  async setForRoom(room, input) {
+    const alias = this.assertRoomAlias(room, input?.alias);
+    const origin = normalizeNetworkOrigin(input?.origin);
+    const requested = room.requestedPermissions || room.permissions || {};
+    if (!requested.network?.includes(origin) || !room.grantedPermissions?.network?.includes(origin)) throw new Error("凭据只能绑定房间已获授权的网络服务源");
+    const key = this.scopeKey(room);
+    let store = this.scopes.get(key);
+    if (!store) {
+      store = new RoomCredentialService(this.dataRoot, { secureStorage: this.secureStorage, scope: key });
+      // Register before awaiting so concurrent saves use the same store.
+      this.scopes.set(key, store);
+    }
+    const save = store.mutation.catch(() => {}).then(() => store.set({ ...input, alias, origin }));
+    store.mutation = save;
+    return { ...await save, roomOwned: true };
+  }
+  async removeForRoom(room, rawAlias) {
+    const alias = this.assertRoomAlias(room, rawAlias);
+    const store = this.scopes.get(this.scopeKey(room));
+    if (!store) return false;
+    const remove = store.mutation.catch(() => {}).then(() => store.remove(alias));
+    store.mutation = remove;
+    return remove;
+  }
   async saveIndex() {
     await fsp.mkdir(this.root, { recursive: true });
     const temporary = `${this.indexPath}.tmp`;
@@ -68,14 +123,14 @@ class RoomCredentialService {
     const persistent = input?.remember === true;
     if (persistent && !this.encryptionAvailable()) throw new Error("系统安全存储不可用，不能持久保存凭据");
     const item = this.normalizeMetadata({ ...input, persistent, updatedAt: new Date().toISOString() });
-    this.items.set(item.alias, item);
-    this.values.set(item.alias, value);
     if (persistent) {
       await fsp.mkdir(this.secretRoot, { recursive: true });
       const target = this.secretPath(item.alias), temporary = `${target}.tmp`;
       await fsp.writeFile(temporary, this.secureStorage.encryptString(value));
       await fsp.rename(temporary, target);
     } else await fsp.rm(this.secretPath(item.alias), { force: true });
+    this.items.set(item.alias, item);
+    this.values.set(item.alias, value);
     await this.saveIndex();
     return this.publicItem(item);
   }
@@ -90,7 +145,9 @@ class RoomCredentialService {
   resolveForRoom(room, rawAlias, rawUrl) {
     const alias = normalizeAlias(rawAlias);
     if (!roomCredentialAliases(room).has(alias)) throw new Error(`房间没有凭据权限：${alias}`);
-    const item = this.items.get(alias), value = this.values.get(alias);
+    const owned = this.scopes.get(this.scopeKey(room));
+    const store = owned?.items.has(alias) ? owned : this;
+    const item = store.items.get(alias), value = store.values.get(alias);
     if (!item || !value) throw new Error(`凭据 ${alias} 尚未配置或本次会话不可用`);
     const origin = new URL(String(rawUrl)).origin;
     if (origin !== item.origin) throw new Error(`凭据 ${alias} 只能用于 ${item.origin}`);

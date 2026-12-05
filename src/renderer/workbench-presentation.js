@@ -33,7 +33,20 @@
   function shouldSubmitAgentPrompt(event) {
     return Boolean(event && event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229);
   }
-  const api = { canUseProfile, credentialStatus, importNotices, shouldSubmitAgentPrompt };
+  function orderRooms(rooms, order) {
+    if (!Array.isArray(rooms)) return [];
+    if (!Array.isArray(order) || !order.length) return [...rooms];
+    const rank = new Map();
+    for (const id of order) {
+      if (typeof id === "string" && !rank.has(id)) rank.set(id, rank.size);
+    }
+    if (!rank.size) return [...rooms];
+    return rooms
+      .map((room, index) => ({ room, index, position: rank.has(room?.id) ? rank.get(room.id) : rank.size + index }))
+      .sort((left, right) => left.position - right.position || left.index - right.index)
+      .map((entry) => entry.room);
+  }
+  const api = { canUseProfile, credentialStatus, importNotices, shouldSubmitAgentPrompt, orderRooms };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.WorkbenchPresentation = api;
 })(typeof globalThis === "object" ? globalThis : this);
