@@ -50,10 +50,12 @@ test("psString escapes single quotes", () => {
 });
 
 test("resolveShortcutPath appends numeric suffixes for existing shortcuts", () => {
+  // 期望值必须经同一 path 模块构造：分隔符语义随平台变化（Windows/POSIX）。
   const fakePath = require("node:path");
-  const existing = new Set(["D:\\桌面\\物资台账.lnk", "D:\\桌面\\物资台账 (2).lnk"]);
-  const first = resolveShortcutPath("D:\\桌面", "物资台账", fakePath, (candidate) => existing.has(candidate));
-  assert.equal(first, "D:\\桌面\\物资台账 (3).lnk");
-  const free = resolveShortcutPath("D:\\桌面", "物资台账", fakePath, () => false);
-  assert.equal(free, "D:\\桌面\\物资台账.lnk");
+  const directory = "D:\\桌面";
+  const existing = new Set([fakePath.join(directory, "物资台账.lnk"), fakePath.join(directory, "物资台账 (2).lnk")]);
+  const first = resolveShortcutPath(directory, "物资台账", fakePath, (candidate) => existing.has(candidate));
+  assert.equal(first, fakePath.join(directory, "物资台账 (3).lnk"));
+  const free = resolveShortcutPath(directory, "物资台账", fakePath, () => false);
+  assert.equal(free, fakePath.join(directory, "物资台账.lnk"));
 });
