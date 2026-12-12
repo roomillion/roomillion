@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>房间标签</title>
+  <link rel="stylesheet" href="./room-tabs.css">
+</head>
+<body>
+  <div id="pickerBackdrop" class="pickerBackdrop" hidden></div>
+  <div id="tabStrip" class="tabStrip">
+    <div id="tabs" class="tabs"></div>
+    <button id="newTabButton" class="newTab" type="button" title="打开其他房间">＋</button>
+    <div id="roomPicker" class="roomPicker" hidden>
+      <input id="roomSearch" type="search" placeholder="搜索房间…">
+      <div id="roomList" class="roomList"></div>
+    </div>
+  </div>
+  <script src="./room-tabs.js"></script>
+</body>
+</html>

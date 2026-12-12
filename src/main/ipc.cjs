@@ -130,6 +130,7 @@ function registerIpcHandlers({
   takePendingRoomImports = () => [],
   takePendingOpenRoomRequests = () => [],
   createRoomShortcut,
+  showMainWindow = () => {},
   dialogApi = dialog,
   fileAccess,
   blobService,
@@ -246,6 +247,11 @@ function registerIpcHandlers({
       ? agentWindows.isWorkbenchSender(event.sender.id)
       : event.sender.id === mainWindow.webContents.id;
     if (!allowed) throw new Error("该操作只能由工作台发起");
+  };
+  const requireRoomTabsStrip = (event, groupId) => {
+    if (!event?.sender?.id || roomViews.stripSenders.get(event.sender.id) !== String(groupId || "")) {
+      throw new Error("标签条身份无效");
+    }
   };
   const requireRoom = (event) => {
     const roomId = roomViews.getRoomIdForSender(event.sender.id);
@@ -423,6 +429,30 @@ function registerIpcHandlers({
     if (typeof createRoomShortcut !== "function") throw new Error("桌面快捷方式功能不可用");
     return createRoomShortcut(roomId.trim());
   });
+  handle("workbench:showMainWindow", async (event) => {
+    requireWorkbench(event);
+    showMainWindow();
+    return { visible: mainWindow?.isVisible() === true };
+  });
+  handle("workbench:beginRoomDrag", async (event, roomId) => {
+    requireWorkbench(event);
+    roomViews.beginRoomDrag(typeof roomId === "string" ? roomId : "");
+    return true;
+  });
+  handle("workbench:endRoomDrag", async (event) => {
+    requireWorkbench(event);
+    roomViews.endRoomDrag();
+    return true;
+  });
+  handle("roomTabs:ready", async (event, groupId) => {
+    requireRoomTabsStrip(event, groupId);
+    roomViews.registerStripSender(event.sender.id, groupId);
+    return true;
+  });
+  handle("roomTabs:action", async (event, payload) => {
+    requireRoomTabsStrip(event, payload?.groupId);
+    return roomViews.handleStripAction(event.sender.id, payload);
+  });
   handle("workbench:inspectExample", async (event, exampleId) => {
     requireWorkbench(event);
     const example = examplePackages.find(item => item.id === exampleId);
@@ -474,7 +504,12 @@ function registerIpcHandlers({
   handle("workbench:renameRoomPage", async (event, roomId, title) => {
     requireWorkbench(event);
     const room = await roomStore.renameRoomPage(roomId, title);
-    roomViews.detachedWindows?.get(roomId)?.window?.setTitle?.(`${room.pageName || room.name} · 千万间`);
+    // 多标签窗口的标题跟随活动房间；非活动房间的改名不改动窗口标题。
+    const detached = roomViews.detachedWindows?.get(roomId);
+    const group = detached?.groupId ? roomViews.detachedGroups?.get(detached.groupId) : null;
+    if (detached?.window && (!group || group.activeRoomId === roomId)) {
+      detached.window.setTitle?.(`${room.pageName || room.name} · 千万间`);
+    }
     notifyRoomInstances();
     return room;
   });

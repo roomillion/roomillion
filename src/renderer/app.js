@@ -318,6 +318,7 @@ const SIDEBAR_STORAGE_KEY = "zhibian.sidebar.state.v1";
 const SIDEBAR_STATES = ["full", "compact", "hidden"];
 const ROOM_ORDER_STORAGE_KEY = "zhibian.sidebar.roomOrder.v1";
 const ROOM_ORDER_DRAG_TYPE = "application/x-zhibian-room-order";
+const ROOM_ID_DRAG_TYPE = "application/x-zhibian-room-id";
 const THEME_STORAGE_KEY = "zhibian.appearance.theme.v1";
 const THEME_CHANNEL_NAME = "roomillion-appearance";
 const DEFAULT_WORKBENCH_THEME = "forest-light";
@@ -1051,11 +1052,15 @@ function renderRooms() {
       button.classList.add("dragging");
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData(ROOM_ORDER_DRAG_TYPE, room.id);
+      event.dataTransfer.setData(ROOM_ID_DRAG_TYPE, room.id);
+      // 拖到独立窗口标签条上：主进程记录拖拽中的房间，供标签条 drop 时取用。
+      window.workbench.beginRoomDrag(room.id).catch(() => {});
     });
     button.addEventListener("dragend", () => {
       state.draggingRoomId = null;
       button.classList.remove("dragging");
       setRoomDropIndicator(null);
+      window.workbench.endRoomDrag().catch(() => {});
     });
     row.append(button);
     elements.roomList.appendChild(row);
@@ -1139,12 +1144,19 @@ function showRoomContextMenu(event, roomId, anchor) {
   elements.roomContextMenu.hidden = false;
   elements.roomContextMenu.style.left = "0px";
   elements.roomContextMenu.style.top = "0px";
+  // 菜单不能越过房间视图左边界（原生视图永远盖住 HTML 菜单），超宽时条目换行。
+  const viewportRect = elements.viewport?.getBoundingClientRect?.() || null;
+  const roomViewLeft = viewportRect ? viewportRect.left : window.innerWidth;
+  // 菜单不能越过房间视图左边界（原生视图永远盖住 HTML 菜单），超宽时条目换行。
+  elements.roomContextMenu.style.maxWidth = `${Math.max(180, Math.round(roomViewLeft - 16))}px`;
   const menuRect = elements.roomContextMenu.getBoundingClientRect();
   const anchorRect = anchor.getBoundingClientRect();
   const requestedLeft = event.clientX || anchorRect.left + 24;
   const requestedTop = event.clientY || anchorRect.top + Math.min(anchorRect.height, 30);
-  const left = Math.max(8, Math.min(requestedLeft, window.innerWidth - menuRect.width - 8));
-  const top = Math.max(8, Math.min(requestedTop, window.innerHeight - menuRect.height - 8));
+  const maxLeft = Math.max(8, roomViewLeft - menuRect.width - 8);
+  const maxTop = Math.max(8, window.innerHeight - menuRect.height - 8);
+  const left = Math.max(8, Math.min(requestedLeft, maxLeft));
+  const top = Math.max(8, Math.min(requestedTop, maxTop));
   elements.roomContextMenu.style.left = `${left}px`;
   elements.roomContextMenu.style.top = `${top}px`;
   elements.roomContextMenu.querySelector("button")?.focus({ preventScroll: true });
@@ -2378,6 +2390,8 @@ async function openShortcutRoom(roomId) {
     await detachRoom(roomId);
   } catch (error) {
     showToast(`无法以独立窗口打开房间：${error?.message || error}`, true);
+    // 快捷方式常驻启动时主窗口是隐藏的；打开失败必须让用户看到工作台与提示。
+    window.workbench.showMainWindow?.().catch(() => {});
   }
 }
 

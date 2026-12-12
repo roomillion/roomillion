@@ -54,6 +54,14 @@ class FakeView {
   setBounds(bounds) { this.bounds = { ...bounds }; }
 }
 
+// 能承载标签条页面的视图：FakeWebContents 需要有 loadFile，否则组会降级为无标签条模式。
+class StripHostView extends FakeView {
+  constructor(options) {
+    super(options);
+    this.webContents.loadFile = async () => {};
+  }
+}
+
 class FakeMainWindow extends EventEmitter {
   constructor() {
     super();
@@ -380,4 +388,92 @@ test("a delayed destroyed callback from a closed renderer cannot delete its repl
   const {manager}=fixture(),id="cn.zhibian.test.room",destroyed=[];manager.setBrowserService({showRoom(){},hideRoom(){},destroyRoom:roomId=>destroyed.push(roomId)});
   await manager.open(id);const old=manager.views.get(id).webContents;old.close=()=>{old.destroyed=true;};manager.close(id);await manager.open(id);const replacement=manager.views.get(id),before=destroyed.length;
   old.emit("destroyed");assert.equal(manager.views.get(id),replacement);assert.equal(manager.activeRoomId,id);assert.equal(manager.getRoomIdForSender(replacement.webContents.id),id);assert.equal(destroyed.length,before);manager.destroyAll();
+});
+
+test("additional detached rooms open new windows by default and join groups via moveRoomToGroup", async () => {
+  const { manager } = fixture();
+  await manager.detach("cn.zhibian.test.room", { force: true });
+  const firstWindow = manager.detachedWindows.get("cn.zhibian.test.room").window;
+  assert.equal(manager.detachedGroups.size, 1);
+  // 无标签条环境（FakeView 无 loadFile）优雅降级：组照常工作
+  const groupId = manager.groupForRoom("cn.zhibian.test.room").id;
+  const group = manager.detachedGroups.get(groupId);
+  assert.equal(group.strip, null);
+  assert.deepEqual(manager.groupContentInsets("cn.zhibian.test.room"), { y: 0 });
+
+  // 默认行为：再次独立窗口打开 = 新窗口（不自动并组）
+  await manager.detach("cn.zhibian.test.second", { force: true });
+  const secondRecord = manager.detachedWindows.get("cn.zhibian.test.second");
+  assert.notEqual(secondRecord.window, firstWindow);
+  assert.equal(manager.detachedGroups.size, 2);
+  assert.equal(secondRecord.groupId, manager.groupForRoom("cn.zhibian.test.second").id);
+
+  // 拖拽并组：把第二个房间移入第一个房间所在组（记录仍是每房间一份）
+  await manager.moveRoomToGroup(groupId, "cn.zhibian.test.second");
+  const secondAfter = manager.detachedWindows.get("cn.zhibian.test.second");
+  assert.equal(secondAfter.window, firstWindow);
+  assert.equal(secondAfter.groupId, groupId);
+  assert.equal(group.rooms.join(","), "cn.zhibian.test.room,cn.zhibian.test.second");
+  assert.equal(group.activeRoomId, "cn.zhibian.test.second");
+  assert.equal(manager.detachedGroups.size, 1);
+
+  // 侧栏点击已独立房间：聚焦窗口并激活其标签
+  await manager.open("cn.zhibian.test.room");
+  assert.equal(group.activeRoomId, "cn.zhibian.test.room");
+
+  // 关闭一个标签 = 合并回工作台，组保留另一个房间
+  await manager.dock("cn.zhibian.test.room", { reason: "tab-close" });
+  assert.equal(manager.detachedWindows.has("cn.zhibian.test.room"), false);
+  assert.equal(group.rooms.join(","), "cn.zhibian.test.second");
+  assert.equal(group.activeRoomId, "cn.zhibian.test.second");
+
+  // 最后一个标签合并后组窗口销毁
+  await manager.dock("cn.zhibian.test.second");
+  assert.equal(manager.detachedGroups.has(groupId), false);
+  assert.equal(manager.detachedWindows.size, 0);
+});
+
+test("room picker expands the tab strip over the room view and collapses on close, activation or blur", () => {
+  const { manager, rooms } = fixture();
+  manager.ViewClass = StripHostView;
+  manager.roomStore.listRooms = () => [...rooms.values()];
+  return (async () => {
+    await manager.detach("cn.zhibian.test.room", { force: true });
+    await manager.detach("cn.zhibian.test.second", { force: true });
+    const group = manager.groupForRoom("cn.zhibian.test.room");
+    assert.ok(group.strip, "测试环境应成功创建标签条视图");
+    await manager.moveRoomToGroup(group.id, "cn.zhibian.test.second");
+    const senderId = group.strip.webContents.id;
+    assert.equal(group.strip.bounds.height, 36, "收起时标签条固定 36px");
+    assert.equal(group.pickerOpen, false);
+
+    // 展开下拉：标签条视图加高（覆盖在房间视图上层），房间视图位置保持不变
+    manager.handleStripAction(senderId, { groupId: group.id, type: "picker", open: true });
+    assert.equal(group.pickerOpen, true);
+    assert.ok(group.strip.bounds.height >= 200, `展开后标签条高度 ${group.strip.bounds.height}px`);
+    assert.equal(group.strip.bounds.y, 0);
+    const activeView = manager.detachedWindows.get(group.activeRoomId).view;
+    assert.equal(activeView.bounds.y, 36, "房间视图不因下拉展开而移动");
+
+    // 主进程推送的状态带 pickerOpen，供标签条页面同步
+    let lastState = null;
+    group.strip.webContents.send = (channel, payload) => { if (channel === "roomTabs:state") lastState = payload; };
+    manager.pushStripState(group);
+    assert.equal(lastState?.pickerOpen, true);
+
+    // 激活标签 → 自动收起
+    manager.handleStripAction(senderId, { groupId: group.id, type: "activate", roomId: "cn.zhibian.test.room" });
+    assert.equal(group.pickerOpen, false);
+    assert.equal(group.strip.bounds.height, 36);
+
+    // 再展开后窗口失焦 → 自动收起
+    manager.handleStripAction(senderId, { groupId: group.id, type: "picker", open: true });
+    assert.equal(group.pickerOpen, true);
+    group.window.emit("blur");
+    assert.equal(group.pickerOpen, false);
+    assert.equal(group.strip.bounds.height, 36);
+
+    // 未注册的标签条身份不能操控下拉
+    assert.throws(() => manager.handleStripAction(senderId + 999, { groupId: group.id, type: "picker", open: true }));
+  })();
 });

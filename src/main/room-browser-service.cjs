@@ -536,7 +536,9 @@ class RoomBrowserService {
     const detached = this.roomViews.detachedWindows.get(roomId);
     if (detached && isUsable(detached.window)) {
       const content = detached.window.getContentBounds?.() || detached.window.getBounds?.();
-      if (content) return { x: 0, y: 0, width: content.width, height: content.height };
+      // 标签条占用窗口顶部固定高度，guest 视图不得遮挡。
+      const inset = this.roomViews.groupContentInsets?.(roomId) || { y: 0 };
+      if (content) return { x: 0, y: inset.y, width: content.width, height: Math.max(200, content.height - inset.y) };
     }
     return this.roomViews.viewport;
   }

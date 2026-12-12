@@ -93,6 +93,9 @@ let agentWindows;
 let backgroundResidency;
 let unregisterIpc;
 const ownsPrimaryInstance = Boolean(runtimeCheckInput) || smokeMode || previewMode || app.requestSingleInstanceLock();
+const openRoomRequestInput = openRoomRequestFromArguments(process.argv);
+// 快捷方式直达房间时，主工作台默认常驻后台（托盘可用），只显示房间独立窗口。
+const shortcutResidentLaunch = Boolean(openRoomRequestInput) && !smokeMode && !runtimeCheckInput;
 const pendingExternalRoomPaths = [];
 let externalRoomConsumerReady = false;
 const pendingOpenRoomRequests = [];
@@ -122,7 +125,8 @@ function queueOpenRoomRequest(roomId) {
   if (!roomId) return;
   if (openRoomConsumerReady && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("workbench:roomShortcutRequested", roomId);
   else if (!pendingOpenRoomRequests.includes(roomId)) pendingOpenRoomRequests.push(roomId);
-  focusMainWindow();
+  // 快捷方式打开房间时主窗口若已常驻后台则不打扰，仅弹出房间独立窗口。
+  if (mainWindow?.isVisible()) focusMainWindow();
 }
 
 function roomShortcutIconPath() {
@@ -241,7 +245,10 @@ function createMainWindow() {
   mainWindow.removeMenu();
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event) => event.preventDefault());
-  mainWindow.once("ready-to-show", () => mainWindow.show());
+  mainWindow.once("ready-to-show", () => {
+    if (shortcutResidentLaunch) return;
+    mainWindow.show();
+  });
   return mainWindow;
 }
 
@@ -2831,7 +2838,8 @@ async function bootstrap() {
       openRoomConsumerReady = true;
       return pendingOpenRoomRequests.splice(0);
     },
-    createRoomShortcut: (roomId) => createRoomDesktopShortcut(roomId)
+    createRoomShortcut: (roomId) => createRoomDesktopShortcut(roomId),
+    showMainWindow: () => focusMainWindow()
   });
 
   mainWindow.webContents.once("did-finish-load", () => {
