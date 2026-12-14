@@ -8,7 +8,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { pipeline } = require("node:stream/promises");
 const yazl = require("yazl");
-const { DataBackupService } = require("../src/main/data-backup-service.cjs");
+const { DataBackupService, describeRoomPackageError } = require("../src/main/data-backup-service.cjs");
 const { RoomDatabaseService } = require("../src/main/database.cjs");
 const { RoomBlobService } = require("../src/main/room-blob-service.cjs");
 const { RoomJobService } = require("../src/main/room-job-service.cjs");
@@ -441,4 +441,20 @@ test("tampered room Blob is rejected before import confirmation", async (t) => {
   await assert.rejects(() => targetTransfers.inspectRoomTransfer(tampered), /完整性校验失败/);
   assert.equal(targetStore.pendingImports.size, 0);
   assert.equal(targetTransfers.pendingRoomBundles.size, 0);
+});
+
+test("import precheck maps known broken-package errors to plain-Chinese reasons", () => {
+  // ZIP 截断/损坏类（yauzl 原文）→ 中文原因与建议
+  const truncated = describeRoomPackageError(new Error("End of central directory record signature not found. Either not a zip file, or file is truncated."));
+  assert.equal(truncated instanceof Error, true);
+  assert.match(truncated.message, /房间包已损坏或被截断/);
+  assert.match(truncated.message, /重新获取完整的 \.room 文件/);
+  // 配置 JSON 无效类 → 中文原因与建议
+  const invalidJson = describeRoomPackageError(new Error("Unexpected token 'R', \"ROOMILLION\"... is not valid JSON"));
+  assert.match(invalidJson.message, /无法识别房间包/);
+  assert.match(invalidJson.message, /不是有效的房间包配置/);
+  // 未识别的错误原样透传，不吞掉诊断信息
+  const unknown = new Error("某种未知故障");
+  assert.equal(describeRoomPackageError(unknown), unknown);
+  assert.equal(describeRoomPackageError(new Error("房间包超过当前运行时可寻址范围")).message, "房间包超过当前运行时可寻址范围");
 });

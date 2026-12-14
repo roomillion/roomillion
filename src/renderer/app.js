@@ -820,7 +820,26 @@ function showToast(message) {
 
 function formatError(error) {
   const message = error?.message || String(error);
-  return message.replace(/^Error invoking remote method '[^']+': /, "");
+  // 同时剥掉 IPC 包装层与 Chromium 留下的 "Error: " 前缀，错误文案直接从中文正文开始。
+  return message.replace(/^Error invoking remote method '[^']+': /, "").replace(/^Error: /, "");
+}
+
+// 把"启用并测试"常见失败类别映射为中文原因与建议；未识别的错误保留原始信息。
+function describeProviderTestError(error) {
+  const message = formatError(error);
+  if (/connection error|econnrefused|econnreset|enotfound|fetch failed/i.test(message)) {
+    return "无法建立连接：请检查 API 地址与端口是否正确、本地服务是否已启动、网络是否可达";
+  }
+  if (/timed out|timeout/i.test(message)) {
+    return "连接超时：服务响应过慢或网络不稳定，请稍后重试";
+  }
+  if (/401|unauthorized|invalid api key|invalid_api_key|api key/i.test(message)) {
+    return "鉴权失败：API Key 无效或缺少权限，请检查密钥后重试";
+  }
+  if (/404|not found/i.test(message)) {
+    return "未找到服务或模型：请确认 API 地址与模型 ID 是否正确";
+  }
+  return message;
 }
 
 function setInlineStatus(element, message, isError = false) {
@@ -2521,6 +2540,9 @@ async function refreshExamples() {
   const notice = document.getElementById("exampleUpdateNotice");
   notice.hidden = !updates.length;
   notice.textContent = `${updates.length} 个内置房间可更新 · 查看版本与数据保留说明`;
+  // 欢迎页的数量提示跟随内置目录实际数量，新增示例时不再出现文案漂移。
+  const welcomeHint = document.querySelector("#welcomeExample small");
+  if (welcomeHint && state.examples.length) welcomeHint.textContent = `从 ${state.examples.length} 个内置房间中选择并安装`;
 }
 
 function renderImportInspection(inspection) {
@@ -3336,7 +3358,7 @@ async function testProvider() {
     const summary = savedProfiles.length
       ? `已保存 ${savedProfiles.length} 个模型；${savedProfiles[0].model} 连接测试失败${savedProfiles.length > 1 ? "，其余模型尚未测试" : ""}：`
       : "";
-    setInlineStatus(elements.providerStatus, summary + formatError(error), true);
+    setInlineStatus(elements.providerStatus, summary + describeProviderTestError(error), true);
   } finally {
     elements.testProviderButton.disabled = selectedProvider()?.configurable === false;
   }

@@ -39,6 +39,19 @@ async function sha256File(filePath) {
   return digest.digest("hex");
 }
 
+// 把导入预检中已知类别的底层异常映射为可理解的中文原因与建议；
+// 未识别的错误原样透传，避免吞掉有意义的诊断信息。
+function describeRoomPackageError(error) {
+  const raw = error?.message || String(error);
+  if (/central directory record signature|is not a zip file|invalid zip|zip file/i.test(raw)) {
+    return new Error("房间包已损坏或被截断：ZIP 目录信息缺失或校验失败，常见于下载或复制中断。请重新获取完整的 .room 文件后重试。");
+  }
+  if (/unexpected token|is not valid json/i.test(raw)) {
+    return new Error("无法识别房间包：文件内容不是有效的房间包配置，可能不是 .room 文件或已损坏。请确认选择完整的 .room 文件后重试。");
+  }
+  return error;
+}
+
 function validateBundleFileRecord(record, expectedPath, maximumBytes) {
   if (!record || record.path !== expectedPath) throw new Error(`完整房间包缺少 ${expectedPath}`);
   if (!Number.isInteger(record.bytes) || record.bytes <= 0 || record.bytes > maximumBytes) {
@@ -749,7 +762,7 @@ class DataBackupService {
     } catch (error) {
       if (roomInspection?.token) await this.roomStore.cancelImport(roomInspection.token);
       await fsp.rm(stagingPath, { recursive: true, force: true });
-      throw error;
+      throw describeRoomPackageError(error);
     }
   }
 
@@ -770,7 +783,7 @@ class DataBackupService {
     try {
       envelope = validateEncryptedTransferEnvelope(JSON.parse(await fsp.readFile(filePath, "utf8")));
     } catch (error) {
-      throw new Error(`无法识别房间包：${error.message}`);
+      throw describeRoomPackageError(new Error(`无法识别房间包：${error.message}`));
     }
     const token = crypto.randomBytes(16).toString("hex");
     this.pendingEncryptedTransfers.set(token, { envelope, source, fileBytes: stats.size, createdAtMs: Date.now() });
@@ -1032,6 +1045,7 @@ module.exports = {
   ROOM_TRANSFER_KIND,
   decryptTransferArchive,
   decryptPayload,
+  describeRoomPackageError,
   encryptTransferArchive,
   encryptPayload,
   getAvailableDiskBytes,

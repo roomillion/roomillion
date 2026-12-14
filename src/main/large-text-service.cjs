@@ -73,7 +73,9 @@ function detectEncoding(sample) {
   const utf16 = likelyUtf16(sample);
   if (utf16) return { encoding: utf16, confidence: "heuristic", label: ENCODINGS[utf16].label };
   try {
-    new TextDecoder("utf-8", { fatal: true }).decode(sample);
+    // stream 模式允许样本末尾恰好截断多字节字符（文件本身仍是合法 UTF-8），
+    // 避免把合法 UTF-8 文件误判为 GB18030；真正的非法字节仍会抛错并回退。
+    new TextDecoder("utf-8", { fatal: true }).decode(sample, { stream: true });
     return { encoding: "utf8", confidence: "validated", label: ENCODINGS.utf8.label };
   } catch {
     return { encoding: "gb18030", confidence: "fallback", label: ENCODINGS.gb18030.label };

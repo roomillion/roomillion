@@ -41,6 +41,21 @@ test("encoding detection recognizes BOM, UTF-8 and aliases", () => {
   assert.throws(() => normalizeEncoding("binary"), /不支持的文本编码/);
 });
 
+test("encoding detection keeps utf8 when the sample ends inside a multibyte character", () => {
+  // 采样窗口恰好在多字节字符中间截断时，文件仍是合法 UTF-8，不应回退 gb18030。
+  const bytes = Buffer.from("甲".repeat(10), "utf8");
+  for (const cut of [bytes.subarray(0, bytes.length - 1), bytes.subarray(0, bytes.length - 2)]) {
+    const detected = detectEncoding(cut);
+    assert.equal(detected.encoding, "utf8", `截断样本应以 utf8 校验通过：${JSON.stringify(detected)}`);
+    assert.equal(detected.confidence, "validated");
+  }
+  // 真正的非法 UTF-8 字节（GB18030 编码的"中文"）仍回退 gb18030。
+  const gbBytes = iconv.encode("中文", "gb18030");
+  const fallback = detectEncoding(gbBytes);
+  assert.equal(fallback.encoding, "gb18030");
+  assert.equal(fallback.confidence, "fallback");
+});
+
 test("large text is decoded in bounded chunks without exposing its path", async (t) => {
   const { root, service } = await fixture(t);
   const source = `${"甲乙丙丁\n".repeat(1800)}跨块结尾`;

@@ -120,3 +120,33 @@ test("orderRooms applies the persisted drag order, appends unknown rooms, and ig
   assert.equal(orderRooms(rooms, ["cn.c", "cn.a"]) === rooms, false);
   assert.deepEqual(rooms.map(room => room.id), ["cn.a", "cn.b", "cn.c"]);
 });
+
+test("welcome examples hint follows the built-in example catalog count", () => {
+  const { EXAMPLE_CATALOG } = require("../src/main/example-catalog.cjs");
+  const html = fs.readFileSync(path.join(__dirname, "../src/renderer/index.html"), "utf8");
+  const renderer = fs.readFileSync(path.join(__dirname, "../src/renderer/app.js"), "utf8");
+  const hint = html.match(/id="welcomeExample"[\s\S]*?<small>([^<]+)<\/small>/);
+  assert.ok(hint, "欢迎页体验示例卡片应带数量提示");
+  assert.ok(
+    hint[1].includes(String(EXAMPLE_CATALOG.length)),
+    `静态数量提示应与内置示例数量一致（目录当前 ${EXAMPLE_CATALOG.length} 个），实际文案：“${hint[1]}”`
+  );
+  // 启动时按实际目录动态同步，新增示例后文案不再漂移
+  assert.match(renderer, /welcomeExample small/);
+  assert.match(renderer, /从 \$\{state\.examples\.length\} 个内置房间中选择并安装/);
+});
+
+test("provider test failures describe known causes in Chinese and keep unknown errors", () => {
+  const renderer = fs.readFileSync(path.join(__dirname, "../src/renderer/app.js"), "utf8");
+  // 映射函数存在且覆盖已知失败类别
+  assert.match(renderer, /function describeProviderTestError\(error\)/);
+  assert.match(renderer, /无法建立连接：请检查 API 地址与端口是否正确/);
+  assert.match(renderer, /连接超时：服务响应过慢或网络不稳定/);
+  assert.match(renderer, /鉴权失败：API Key 无效或缺少权限/);
+  assert.match(renderer, /未找到服务或模型：请确认 API 地址与模型 ID 是否正确/);
+  // testProvider 失败路径接入映射（不再直出底层英文异常）
+  assert.match(renderer, /summary \+ describeProviderTestError\(error\)/);
+  assert.doesNotMatch(renderer, /summary \+ formatError\(error\)/);
+  // formatError 剥掉 IPC 前缀与 Chromium 的 "Error: " 前缀，文案以中文正文开始
+  assert.match(renderer, /\.replace\(\/\^Error: \/,\s*""\)/);
+});
