@@ -55,7 +55,8 @@ test("upstream supplements are pinned and missing licenses are explicitly report
   const pi = inventory.records.find(item => item.component === `@earendil-works/pi-ai@${piVersion}`);
   assert.equal(pi.status, "original-files-collected");
   assert.ok(pi.licenseEvidence.source.includes(`v${piVersion}/LICENSE`));
-  assert.match(await fsp.readFile(path.join(root, pi.licenseEvidence.file), "utf8"), /Copyright \(c\) 2025 Mario Zechner/);
+  // pi 1.x 的上游 LICENSE 版权人从 Mario Zechner 变更为 Earendil Inc.（0.x 时代为旧版权人）
+  assert.match(await fsp.readFile(path.join(root, pi.licenseEvidence.file), "utf8"), /Copyright \(c\) 2026 Earendil Inc\./);
 });
 
 test("fontkit uses its own evidence instead of an unrelated pdf-lib copyright", async () => {

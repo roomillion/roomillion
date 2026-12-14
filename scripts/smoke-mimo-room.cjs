@@ -8,7 +8,7 @@ const { generateRoomFromPrompt } = require("../src/main/generated-room.cjs");
 const { RoomStore } = require("../src/main/room-store.cjs");
 
 const DEFAULT_PROVIDER_ID = "xiaomi-token-plan-cn";
-const DEFAULT_MODEL = "mimo-v2.5";
+const DEFAULT_MODEL = "mimo-v2.6-flash";
 const DEFAULT_PROMPT = "创建一个项目问题跟踪房间：记录问题标题、责任人、发现日期、优先级、预计损失金额、处理状态和详细说明；支持搜索筛选、统计图表，并能导出 Excel。界面和字段要适合普通办公室人员直接使用。";
 
 function sanitizeError(error, secret) {

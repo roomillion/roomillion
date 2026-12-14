@@ -10,7 +10,7 @@ test("Android provider presets keep model-specific routes and exclude unsupporte
   assert.equal(byId.size, providers.length);
   assert.ok(byId.size > 10);
   assert.equal(byId.get("xiaomi-token-plan-cn").endpoint, "https://token-plan-cn.xiaomimimo.com/v1/chat/completions");
-  assert.equal(byId.get("opencode-go").endpoint, "https://opencode.ai/zen/go/v1/chat/completions");
+  assert.equal(byId.get("opencode-go").endpoint, "https://opencode.ai/inference/go/openai/v1/chat/completions");
   assert.ok(byId.get("fireworks").models.every((model) => model.endpoint === "https://api.fireworks.ai/inference/v1/chat/completions"));
   for (const id of ["anthropic", "google", "openai-codex", "github-copilot", "cloudflare-ai-gateway", "cloudflare-workers-ai"]) {
     assert.equal(byId.has(id), false, id);

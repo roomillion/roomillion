@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:a681daea-55d1-59f3-aadf-8eedd66aceb2",
+  "serialNumber": "urn:uuid:965a3826-a67d-5cfc-ac7b-b37b4030defc",
   "version": 1,
   "metadata": {
     "lifecycles": [
@@ -36,7 +36,7 @@
     "properties": [
       {
         "name": "cn.zhibian:production-component-count",
-        "value": "105"
+        "value": "98"
       },
       {
         "name": "cn.zhibian:official-room-module-count",
@@ -48,7 +48,7 @@
       },
       {
         "name": "cn.zhibian:packaged-third-party-component-count",
-        "value": "414"
+        "value": "407"
       }
     ]
   },
@@ -81,12 +81,12 @@
       ]
     },
     {
-      "bom-ref": "@anthropic-ai/sdk@0.124.0",
+      "bom-ref": "@anthropic-ai/sdk@0.129.0",
       "type": "library",
       "name": "@anthropic-ai/sdk",
-      "version": "0.124.0",
+      "version": "0.129.0",
       "scope": "required",
-      "purl": "pkg:npm/%40anthropic-ai/sdk@0.124.0",
+      "purl": "pkg:npm/%40anthropic-ai/sdk@0.129.0",
       "licenses": [
         {
           "license": {
@@ -97,13 +97,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmmirror.com/@anthropic-ai/sdk/-/sdk-0.124.0.tgz"
+          "url": "https://registry.npmmirror.com/@anthropic-ai/sdk/-/sdk-0.129.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "70de4ef22f545711de3900338ff5e3b215971bc2a289b243c3d386a47d99fde4779ff441c5da0bc4324e71fa80256be368c0c57c74c1003534e21591255903c8"
+          "content": "307ecb076d2436918b5293d37b6386e57bcbfca857f0750ef57c816858e0164e932d2e178edd153c8b8c2b2c1eecf38a28fb255fe4314a556893d7bef241b937"
         }
       ]
     },
@@ -266,6 +266,33 @@
         {
           "alg": "SHA-512",
           "content": "2fe67ce5a9ce34977c31a8aeada3b8c11c404c27447a3059dcaddeca6cd623924f5daf6c392f429089bbd8f04aa97297f99f69f4d18c5f90083179b42c47e583"
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/credential-provider-node@3.972.82",
+      "type": "library",
+      "name": "@aws-sdk/credential-provider-node",
+      "version": "3.972.82",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-node@3.972.82",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmmirror.com/@aws-sdk/credential-provider-node/-/credential-provider-node-3.972.82.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ce70e410e19707c5b7906d4b25428fddfa01658ffda8b3347a297f0f15974a9dfb5ec76c44b40713f77f39a08619580aa40eb39d1dfc87ff88364f1da3516388"
         }
       ]
     },
@@ -1053,39 +1080,12 @@
       ]
     },
     {
-      "bom-ref": "@earendil-works/chord@0.87.1",
-      "type": "library",
-      "name": "@earendil-works/chord",
-      "version": "0.87.1",
-      "scope": "required",
-      "purl": "pkg:npm/%40earendil-works/chord@0.87.1",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmmirror.com/@earendil-works/chord/-/chord-0.87.1.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "6e0ec890918570468caaa620386522ab92b2f51821a517eb959f08fefff56f86c1674d80eeddc4fbaba13d16da77059bfe45ac9d515b66ca8e2913786b72cb0a"
-        }
-      ]
-    },
-    {
-      "bom-ref": "@earendil-works/pi-agent-core@0.87.1",
+      "bom-ref": "@earendil-works/pi-agent-core@1.10.0",
       "type": "library",
       "name": "@earendil-works/pi-agent-core",
-      "version": "0.87.1",
+      "version": "1.10.0",
       "scope": "required",
-      "purl": "pkg:npm/%40earendil-works/pi-agent-core@0.87.1",
+      "purl": "pkg:npm/%40earendil-works/pi-agent-core@1.10.0",
       "licenses": [
         {
           "license": {
@@ -1096,23 +1096,23 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmmirror.com/@earendil-works/pi-agent-core/-/pi-agent-core-0.87.1.tgz"
+          "url": "https://registry.npmmirror.com/@earendil-works/pi-agent-core/-/pi-agent-core-1.10.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "65ebf70741caed84b90381194365e712a889ba2af1e9006296d27e2e99a35796bffb6214d1c7cab487e790d90e44aef4ed73af281636591b64edc0301e96e1d9"
+          "content": "771b0e79e2485a64c9c963c5bd091f09971008b966a9c99144d9f18f327a45b81e76aa8faacd577f1c9780a775ce596093ba17024e78230ead15bfb517a182e6"
         }
       ]
     },
     {
-      "bom-ref": "@earendil-works/pi-ai@0.87.1",
+      "bom-ref": "@earendil-works/pi-ai@1.10.0",
       "type": "library",
       "name": "@earendil-works/pi-ai",
-      "version": "0.87.1",
+      "version": "1.10.0",
       "scope": "required",
-      "purl": "pkg:npm/%40earendil-works/pi-ai@0.87.1",
+      "purl": "pkg:npm/%40earendil-works/pi-ai@1.10.0",
       "licenses": [
         {
           "license": {
@@ -1123,23 +1123,50 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmmirror.com/@earendil-works/pi-ai/-/pi-ai-0.87.1.tgz"
+          "url": "https://registry.npmmirror.com/@earendil-works/pi-ai/-/pi-ai-1.10.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "5ffdcf7d00679e879574ef42bfccc782150c825ce580d65818dce83e76d1a069c7977470dd3940d94292501ec144750ec4caf21d761af1d9e359995b46178364"
+          "content": "84baa0ce0dd7e6434780d007a37f0b5ff7abd14de70e9b283bf6d64691aeefd2dc1f35eff79a0dd64b86c77c4904120ebb84dd11685b674a2cd81cfb0c4a27f2"
         }
       ]
     },
     {
-      "bom-ref": "@earendil-works/pi-telemetry@0.87.1",
+      "bom-ref": "@earendil-works/pi-schema@1.10.0",
+      "type": "library",
+      "name": "@earendil-works/pi-schema",
+      "version": "1.10.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40earendil-works/pi-schema@1.10.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmmirror.com/@earendil-works/pi-schema/-/pi-schema-1.10.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1b79a8280a225fdaebbfa397753e091723aecc907baea6ea584da26054be82ed1bae0fafb6d74bde28ad1284eaced7263c154c1f0b66092b747c31357fb58205"
+        }
+      ]
+    },
+    {
+      "bom-ref": "@earendil-works/pi-telemetry@1.10.0",
       "type": "library",
       "name": "@earendil-works/pi-telemetry",
-      "version": "0.87.1",
+      "version": "1.10.0",
       "scope": "required",
-      "purl": "pkg:npm/%40earendil-works/pi-telemetry@0.87.1",
+      "purl": "pkg:npm/%40earendil-works/pi-telemetry@1.10.0",
       "licenses": [
         {
           "license": {
@@ -1150,40 +1177,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmmirror.com/@earendil-works/pi-telemetry/-/pi-telemetry-0.87.1.tgz"
+          "url": "https://registry.npmmirror.com/@earendil-works/pi-telemetry/-/pi-telemetry-1.10.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "302e934501f9960317a5c37e564bb658c2364fc06c8943f33101c6a3cd6ea85643dfff4eefd596240cac1031aecddb8fe91e2dbed83030bc26a88c729ccd7425"
-        }
-      ]
-    },
-    {
-      "bom-ref": "@esbuild/win32-x64@0.28.2",
-      "type": "library",
-      "name": "@esbuild/win32-x64",
-      "version": "0.28.2",
-      "scope": "required",
-      "purl": "pkg:npm/%40esbuild/win32-x64@0.28.2",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmmirror.com/@esbuild/win32-x64/-/win32-x64-0.28.2.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "e5e6e9c6bde758cceb2ffae7508ef9e4992e79ed1b1cbfc6ab459317d96f729bfbdf0029e5ebbc31f0548162bd6e15af6638fbc97f1eb5fffcb48f0d7b2ebde6"
+          "content": "ef447c832fe84919ecd5ee7cc352494224233ad59c51d77bfaec392499adc115e43d946c406b09b26ad956cdaace5cda7542aff1e352f47ec4e287544d722a1f"
         }
       ]
     },
@@ -1242,12 +1242,12 @@
       ]
     },
     {
-      "bom-ref": "@google/genai@2.21.0",
+      "bom-ref": "@google/genai@3.6.1",
       "type": "library",
       "name": "@google/genai",
-      "version": "2.21.0",
+      "version": "3.6.1",
       "scope": "required",
-      "purl": "pkg:npm/%40google/genai@2.21.0",
+      "purl": "pkg:npm/%40google/genai@3.6.1",
       "licenses": [
         {
           "license": {
@@ -1258,13 +1258,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmmirror.com/@google/genai/-/genai-2.21.0.tgz"
+          "url": "https://registry.npmmirror.com/@google/genai/-/genai-3.6.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "f8f0ed728dbf67438d7730867a40a8093f8ed55252f7125034de17cd0a571bfb77125fd259632409694544ed4a9a2bce1cf6b8434563518bb51c128267fbf7dd"
+          "content": "0d022466497e56865cf91512689e35bd1bb2c23403a4fd2dfe851fe7f75d421356e89b0f8d550b5b61201e6b89d66aebe800adae651d3e5aad357175c9f2b24a"
         }
       ]
     },
@@ -1913,33 +1913,6 @@
         {
           "alg": "SHA-512",
           "content": "afb8e1e3d549c467ab7c0713400ea05dc29cfbdf333a9feda91c3362380e13e89242c3fa70453586ad90cdbba2a663faf10b58758f70284862090648cc7819e1"
-        }
-      ]
-    },
-    {
-      "bom-ref": "@stablelib/base64@1.0.1",
-      "type": "library",
-      "name": "@stablelib/base64",
-      "version": "1.0.1",
-      "scope": "required",
-      "purl": "pkg:npm/%40stablelib/base64@1.0.1",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmmirror.com/@stablelib/base64/-/base64-1.0.1.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "d5b9cf42a4b14ae737222e8c841caca160a0e7c8fdeda523b82499ac64a60f136ab72b488b493cbad51e9c0c1364de15e665d7606b15508f73781ab2fa304e49"
         }
       ]
     },
@@ -5489,33 +5462,6 @@
       ]
     },
     {
-      "bom-ref": "diff@8.0.4",
-      "type": "library",
-      "name": "diff",
-      "version": "8.0.4",
-      "scope": "required",
-      "purl": "pkg:npm/diff@8.0.4",
-      "licenses": [
-        {
-          "license": {
-            "id": "BSD-3-Clause"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmmirror.com/diff/-/diff-8.0.4.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "0cf8b41668e2494e44bd0574fbe1850ce27d012414545879903f8ecce9d8762ee7dd6a66f6159619f07f3b66e57c770c5532f95a44174a74622bd99a921adc9f"
-        }
-      ]
-    },
-    {
       "bom-ref": "dijkstrajs@1.0.3",
       "type": "library",
       "name": "dijkstrajs",
@@ -5838,33 +5784,6 @@
       ]
     },
     {
-      "bom-ref": "esbuild@0.28.2",
-      "type": "library",
-      "name": "esbuild",
-      "version": "0.28.2",
-      "scope": "required",
-      "purl": "pkg:npm/esbuild@0.28.2",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmmirror.com/esbuild/-/esbuild-0.28.2.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "1ca54b4bc76f208fb1a0a5bd926ab16d12ab9d61177c926bfc56618499a2a880747b4e7740d605a8e068b9330efe4e6c203e0cbc28940afbfc6fd338877db020"
-        }
-      ]
-    },
-    {
       "bom-ref": "escape-latex@1.2.0",
       "type": "library",
       "name": "escape-latex",
@@ -6050,33 +5969,6 @@
         {
           "alg": "SHA-512",
           "content": "900a99ab54e58018d970baf999c37a34fe51bf85767f6db3d3473783cbd1af091caa37abc7b04484f6ce9d608fa9a1d49765d6401250bce4ff15085d313ed7fd"
-        }
-      ]
-    },
-    {
-      "bom-ref": "fast-sha256@1.3.0",
-      "type": "library",
-      "name": "fast-sha256",
-      "version": "1.3.0",
-      "scope": "required",
-      "purl": "pkg:npm/fast-sha256@1.3.0",
-      "licenses": [
-        {
-          "license": {
-            "id": "Unlicense"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmmirror.com/fast-sha256/-/fast-sha256-1.3.0.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "9f5d5118ffe5ad610523f6d677280bc6123ea557a8d59608570bef3e45bb6b397facecbe1771d8459d8ae73784f669a4850a69caff6c405c7424cf5469b9e93d"
         }
       ]
     },
@@ -6806,33 +6698,6 @@
         {
           "alg": "SHA-512",
           "content": "75ccaa843bd7d42e3a95765c56a0a92be16d31141574830debf0dfe63b36ce8b94b2a1bb23ab05c62b480beeca60adbd29d5ce2c776ef732f8b059e85509ea68"
-        }
-      ]
-    },
-    {
-      "bom-ref": "ignore@7.0.8",
-      "type": "library",
-      "name": "ignore",
-      "version": "7.0.8",
-      "scope": "required",
-      "purl": "pkg:npm/ignore@7.0.8",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmmirror.com/ignore/-/ignore-7.0.8.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "61836c4a55c18cc93dd922a7930bc1e4b39549ae8ece794550672cbeb1603496c909dd0cd5729e15545cf19072782ab3df6162bd8347255a282e676aae6be9fd"
         }
       ]
     },
@@ -8438,12 +8303,12 @@
       ]
     },
     {
-      "bom-ref": "openai@6.40.0",
+      "bom-ref": "openai@7.59.0",
       "type": "library",
       "name": "openai",
-      "version": "6.40.0",
+      "version": "7.59.0",
       "scope": "required",
-      "purl": "pkg:npm/openai@6.40.0",
+      "purl": "pkg:npm/openai@7.59.0",
       "licenses": [
         {
           "license": {
@@ -8454,13 +8319,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmmirror.com/openai/-/openai-6.40.0.tgz"
+          "url": "https://registry.npmmirror.com/openai/-/openai-7.59.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "316b538ddfe042de23a5b8e2eb53538055892e863f3dd449eb01bdfd90d131834c9412ab0ab4a590b23e2a01cfd6f475a93e8b29203202a2319e8ea570af4988"
+          "content": "c0f60a2642cf14474d276b538528388c4d4fb6cbf85f7bbc83c2c8beed10cff50886c29e0b397bdeb978f0fb50b0356b24bfe4bb49625ceb1bc9dd93b11b0f27"
         }
       ]
     },
@@ -9944,12 +9809,12 @@
       ]
     },
     {
-      "bom-ref": "standardwebhooks@1.1.1",
+      "bom-ref": "standardwebhooks@1.4.2",
       "type": "library",
       "name": "standardwebhooks",
-      "version": "1.1.1",
+      "version": "1.4.2",
       "scope": "required",
-      "purl": "pkg:npm/standardwebhooks@1.1.1",
+      "purl": "pkg:npm/standardwebhooks@1.4.2",
       "licenses": [
         {
           "license": {
@@ -9960,13 +9825,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmmirror.com/standardwebhooks/-/standardwebhooks-1.1.1.tgz"
+          "url": "https://registry.npmmirror.com/standardwebhooks/-/standardwebhooks-1.4.2.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "6c26d7f5913216458fb11cfb065dcdb90509a219b01927afff286beef85a18f95ce007c8aeca4845ae9c3d306e23522d9ab4c327877f4b6842b1f7b8faf4069d"
+          "content": "a3ebdf26d3210dfc84621f5df2a74f72be0e58deee86bbbb08044cfac19a1adbdce1cf3e49cfed082148b22c6e64afa51857b13354d15d8e2b00a51eed05076c"
         }
       ]
     },
@@ -10482,33 +10347,6 @@
       ]
     },
     {
-      "bom-ref": "typebox@1.3.27",
-      "type": "library",
-      "name": "typebox",
-      "version": "1.3.27",
-      "scope": "required",
-      "purl": "pkg:npm/typebox@1.3.27",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmmirror.com/typebox/-/typebox-1.3.27.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "ceefa3735a5ccb85223538718a452bdfa7f44726e4f4f11e0a0fcd13a69d796aff48ab1d34ee04cd91d844396fd9809501f8f739dab7744492a3f8cdca8057cc"
-        }
-      ]
-    },
-    {
       "bom-ref": "typed-function@4.2.2",
       "type": "library",
       "name": "typed-function",
@@ -10860,12 +10698,12 @@
       ]
     },
     {
-      "bom-ref": "ws@8.21.3",
+      "bom-ref": "ws@8.23.2",
       "type": "library",
       "name": "ws",
-      "version": "8.21.3",
+      "version": "8.23.2",
       "scope": "required",
-      "purl": "pkg:npm/ws@8.21.3",
+      "purl": "pkg:npm/ws@8.23.2",
       "licenses": [
         {
           "license": {
@@ -10876,13 +10714,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmmirror.com/ws/-/ws-8.21.3.tgz"
+          "url": "https://registry.npmmirror.com/ws/-/ws-8.23.2.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "db4d5367f90f5b1a0faff38a5a3aae651d5258a5dcbf1747f9ed71af1f3d6f761b9b32cc1422df9da1b51c52205b324e11667b32fa4afbea1d66e7e0611e7447"
+          "content": "93c65cec7b2aa513876caa501ca2ebc219b10a3b508e29d068cd3ef4a4e632fc25fa42af2ca4b70d95af25870155c7356d15f4968f53d33815c2699c950f55ee"
         }
       ]
     },
@@ -11045,33 +10883,6 @@
         {
           "alg": "SHA-512",
           "content": "24a86a4cec12aea340d4d639952ced2751ab06252874b326219b8b88368c449fa2b4577e001544f170633af2162fead2a8d0c2ef82c24859a56ff538519e2125"
-        }
-      ]
-    },
-    {
-      "bom-ref": "yaml@2.9.0",
-      "type": "library",
-      "name": "yaml",
-      "version": "2.9.0",
-      "scope": "required",
-      "purl": "pkg:npm/yaml@2.9.0",
-      "licenses": [
-        {
-          "license": {
-            "id": "ISC"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmmirror.com/yaml/-/yaml-2.9.0.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "d80be1357de66fccdde99cbb20d4ed4a9975175e475ba5a7aa3d2cad696428b729625fe03083098b2b86ab629e236605c543e376507edcb735d2c78c2ed2f870"
         }
       ]
     },
@@ -11247,10 +11058,10 @@
       ]
     },
     {
-      "ref": "@anthropic-ai/sdk@0.124.0",
+      "ref": "@anthropic-ai/sdk@0.129.0",
       "dependsOn": [
         "json-schema-to-ts@3.1.1",
-        "standardwebhooks@1.1.1"
+        "standardwebhooks@1.4.2"
       ]
     },
     {
@@ -11312,7 +11123,7 @@
       ]
     },
     {
-      "ref": "@aws-sdk/credential-provider-node@3.972.84",
+      "ref": "@aws-sdk/credential-provider-node@3.972.82",
       "dependsOn": [
         "@aws-sdk/credential-provider-env@3.972.72",
         "@aws-sdk/credential-provider-http@3.972.74",
@@ -11326,6 +11137,10 @@
         "@smithy/types@4.19.0",
         "tslib@2.8.1"
       ]
+    },
+    {
+      "ref": "@aws-sdk/credential-provider-node@3.972.84",
+      "dependsOn": []
     },
     {
       "ref": "@aws-sdk/credential-provider-process@3.972.72",
@@ -11392,16 +11207,7 @@
     },
     {
       "ref": "@aws-sdk/nested-clients@3.997.46",
-      "dependsOn": [
-        "@aws-sdk/core@3.978.1",
-        "@aws-sdk/signature-v4-multi-region@3.996.47",
-        "@aws-sdk/types@3.974.6",
-        "@smithy/core@3.35.0",
-        "@smithy/fetch-http-handler@5.8.0",
-        "@smithy/node-http-handler@4.12.1",
-        "@smithy/types@4.19.0",
-        "tslib@2.8.1"
-      ]
+      "dependsOn": []
     },
     {
       "ref": "@aws-sdk/signature-v4-multi-region@3.996.47",
@@ -11436,10 +11242,7 @@
     },
     {
       "ref": "@aws-sdk/types@3.974.6",
-      "dependsOn": [
-        "@smithy/types@4.19.0",
-        "tslib@2.8.1"
-      ]
+      "dependsOn": []
     },
     {
       "ref": "@aws-sdk/xml-builder@3.972.41",
@@ -11543,44 +11346,34 @@
       "dependsOn": []
     },
     {
-      "ref": "@earendil-works/chord@0.87.1",
+      "ref": "@earendil-works/pi-agent-core@1.10.0",
       "dependsOn": [
-        "esbuild@0.28.2"
+        "@earendil-works/pi-ai@1.10.0",
+        "@earendil-works/pi-schema@1.10.0"
       ]
     },
     {
-      "ref": "@earendil-works/pi-agent-core@0.87.1",
+      "ref": "@earendil-works/pi-ai@1.10.0",
       "dependsOn": [
-        "@earendil-works/chord@0.87.1",
-        "@earendil-works/pi-ai@0.87.1",
-        "@earendil-works/pi-telemetry@0.87.1",
-        "diff@8.0.4",
-        "ignore@7.0.8",
-        "typebox@1.3.27",
-        "yaml@2.9.0"
-      ]
-    },
-    {
-      "ref": "@earendil-works/pi-ai@0.87.1",
-      "dependsOn": [
-        "@anthropic-ai/sdk@0.124.0",
+        "@anthropic-ai/sdk@0.129.0",
         "@aws-sdk/client-bedrock-runtime@3.1127.0",
-        "@earendil-works/pi-telemetry@0.87.1",
-        "@google/genai@2.21.0",
+        "@aws-sdk/credential-provider-node@3.972.82",
+        "@earendil-works/pi-schema@1.10.0",
+        "@earendil-works/pi-telemetry@1.10.0",
+        "@google/genai@3.6.1",
         "@smithy/node-http-handler@4.12.1",
         "http-proxy-agent@9.1.0",
         "https-proxy-agent@9.1.0",
-        "openai@6.40.0",
-        "partial-json@0.1.7",
-        "typebox@1.3.27"
+        "openai@7.59.0",
+        "partial-json@0.1.7"
       ]
     },
     {
-      "ref": "@earendil-works/pi-telemetry@0.87.1",
+      "ref": "@earendil-works/pi-schema@1.10.0",
       "dependsOn": []
     },
     {
-      "ref": "@esbuild/win32-x64@0.28.2",
+      "ref": "@earendil-works/pi-telemetry@1.10.0",
       "dependsOn": []
     },
     {
@@ -11607,12 +11400,12 @@
       ]
     },
     {
-      "ref": "@google/genai@2.21.0",
+      "ref": "@google/genai@3.6.1",
       "dependsOn": [
         "google-auth-library@10.9.1",
         "p-retry@4.6.2",
         "protobufjs@7.6.6",
-        "ws@8.21.3"
+        "ws@8.23.2"
       ]
     },
     {
@@ -11717,11 +11510,7 @@
     },
     {
       "ref": "@smithy/fetch-http-handler@5.8.0",
-      "dependsOn": [
-        "@smithy/core@3.35.0",
-        "@smithy/types@4.19.0",
-        "tslib@2.8.1"
-      ]
+      "dependsOn": []
     },
     {
       "ref": "@smithy/node-http-handler@4.12.1",
@@ -11733,14 +11522,14 @@
     },
     {
       "ref": "@smithy/signature-v4@5.7.3",
-      "dependsOn": []
+      "dependsOn": [
+        "@smithy/core@3.35.0",
+        "@smithy/types@4.19.0",
+        "tslib@2.8.1"
+      ]
     },
     {
       "ref": "@smithy/types@4.19.0",
-      "dependsOn": []
-    },
-    {
-      "ref": "@stablelib/base64@1.0.1",
       "dependsOn": []
     },
     {
@@ -12465,10 +12254,6 @@
       ]
     },
     {
-      "ref": "diff@8.0.4",
-      "dependsOn": []
-    },
-    {
       "ref": "dijkstrajs@1.0.3",
       "dependsOn": []
     },
@@ -12535,12 +12320,6 @@
       "dependsOn": []
     },
     {
-      "ref": "esbuild@0.28.2",
-      "dependsOn": [
-        "@esbuild/win32-x64@0.28.2"
-      ]
-    },
-    {
       "ref": "escape-latex@1.2.0",
       "dependsOn": []
     },
@@ -12584,10 +12363,6 @@
         "iobuffer@5.4.0",
         "pako@2.2.0"
       ]
-    },
-    {
-      "ref": "fast-sha256@1.3.0",
-      "dependsOn": []
     },
     {
       "ref": "fastdom@1.0.12",
@@ -12659,14 +12434,7 @@
     },
     {
       "ref": "google-auth-library@10.9.1",
-      "dependsOn": [
-        "base64-js@1.5.1",
-        "ecdsa-sig-formatter@1.0.11",
-        "gaxios@7.3.1",
-        "gcp-metadata@8.1.2",
-        "google-logging-utils@1.1.3",
-        "jws@4.0.1"
-      ]
+      "dependsOn": []
     },
     {
       "ref": "google-logging-utils@1.1.3",
@@ -12739,10 +12507,6 @@
     },
     {
       "ref": "ieee754@1.2.1",
-      "dependsOn": []
-    },
-    {
-      "ref": "ignore@7.0.8",
       "dependsOn": []
     },
     {
@@ -13060,9 +12824,12 @@
       "dependsOn": []
     },
     {
-      "ref": "openai@6.40.0",
+      "ref": "openai@7.59.0",
       "dependsOn": [
-        "ws@8.21.3"
+        "@aws-sdk/credential-provider-node@3.972.84",
+        "@smithy/signature-v4@5.7.3",
+        "google-auth-library@10.9.1",
+        "ws@8.23.2"
       ]
     },
     {
@@ -13296,8 +13063,8 @@
       "ref": "roomillion@0.4.6",
       "dependsOn": [
         "@dimforge/rapier3d-compat@0.20.0",
-        "@earendil-works/pi-agent-core@0.87.1",
-        "@earendil-works/pi-ai@0.87.1",
+        "@earendil-works/pi-agent-core@1.10.0",
+        "@earendil-works/pi-ai@1.10.0",
         "@pdf-lib/fontkit@1.1.1",
         "@zhibian/game-assets@1.0.0",
         "@zhibian/game-audio@1.0.0",
@@ -13411,11 +13178,8 @@
       "dependsOn": []
     },
     {
-      "ref": "standardwebhooks@1.1.1",
-      "dependsOn": [
-        "@stablelib/base64@1.0.1",
-        "fast-sha256@1.3.0"
-      ]
+      "ref": "standardwebhooks@1.4.2",
+      "dependsOn": []
     },
     {
       "ref": "strictdom@1.0.1",
@@ -13502,10 +13266,6 @@
       "dependsOn": []
     },
     {
-      "ref": "typebox@1.3.27",
-      "dependsOn": []
-    },
-    {
       "ref": "typed-function@4.2.2",
       "dependsOn": []
     },
@@ -13573,7 +13333,7 @@
       ]
     },
     {
-      "ref": "ws@8.21.3",
+      "ref": "ws@8.23.2",
       "dependsOn": []
     },
     {
@@ -13600,10 +13360,6 @@
     },
     {
       "ref": "y18n@4.0.3",
-      "dependsOn": []
-    },
-    {
-      "ref": "yaml@2.9.0",
       "dependsOn": []
     },
     {

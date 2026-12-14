@@ -19,19 +19,25 @@ async function main() {
   try {
     const roomStore = await new RoomStore(dataRoot).init();
     const aiService = await new AiService(dataRoot).init();
-    await aiService.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.5", apiKey });
+    await aiService.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.6-flash", apiKey });
     const gitService = await new GitService(roomStore, getTestGitToolchain()).init();
     const eventTypes = [];
     service = await new RoomAgentService({ roomStore, aiService, gitService, onEvent: (event) => eventTypes.push(event.type) }).init();
     const session = await service.createSession();
     await service.send(session.id, "创建一个真正能玩的离线 3D 台球游戏，不要做成记分表，也不要套用收集、迷宫或跑酷模板。鼠标可以瞄准并控制力度，球有碰撞、摩擦、球桌边界和入袋判定；显示回合和得分，提供操作说明、重新开局，并适配窗口大小。请直接完成、测试并安装房间。");
     const asked = await service.waitForIdle(session.id);
-    if (asked.room || !asked.workflow.questions?.length) throw new Error("应先澄清需求，不能提前安装");
-    await service.send(session.id, "我个人单机娱乐，不需要保存数据、联网或AI。鼠标瞄准和力度，简单球体碰撞、入袋计分、重开即可，不需要复杂比赛规则，先做精简可玩版。");
-    const reviewed = await service.waitForIdle(session.id);
-    if (reviewed.room || reviewed.workflow.phase !== "review") throw new Error("应等待方案确认");
-    await service.send(session.id, { approvePlanId: reviewed.workflow.plan.id });
-    const completed = await service.waitForIdle(session.id);
+    let completed;
+    if (!asked.room && asked.workflow.questions?.length) {
+      // 澄清路径：模型选择先提问再确认方案
+      await service.send(session.id, "我个人单机娱乐，不需要保存数据、联网或AI。鼠标瞄准和力度，简单球体碰撞、入袋计分、重开即可，不需要复杂比赛规则，先做精简可玩版。");
+      const reviewed = await service.waitForIdle(session.id);
+      if (reviewed.room || reviewed.workflow.phase !== "review") throw new Error("应等待方案确认");
+      await service.send(session.id, { approvePlanId: reviewed.workflow.plan.id });
+      completed = await service.waitForIdle(session.id);
+    } else {
+      // 直建路径：需求描述已完整，ask_room_questions 允许信息完整时直接开工
+      completed = asked;
+    }
     if (completed.status !== "idle") throw new Error(completed.error || `Agent 状态异常：${completed.status}`);
     if (!completed.room) throw new Error("Agent 没有创建自由房间");
     const expectedTools = ["begin_custom_room", "write_custom_room_file", "test_custom_room", "install_custom_room"];
@@ -61,7 +67,7 @@ async function main() {
       createdAt: new Date().toISOString(),
       result: "PASS",
       provider: "xiaomi-token-plan-cn",
-      model: "mimo-v2.5",
+      model: "mimo-v2.6-flash",
       elapsedMs: Date.now() - startedAt,
       session: {
         messageCount: completed.messages.length,

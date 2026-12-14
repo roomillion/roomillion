@@ -83,6 +83,38 @@ const AGENT_CHECKPOINT_KINDS = Object.freeze({
   updated: "ai-update"
 });
 
+// pi-ai 1.10.0 起不再从主入口导出 typebox 的 Type；工具 parameters 只需标准
+// JSON Schema（validateToolArguments 按 JSON Schema 校验）。这里内置一个覆盖
+// 工作台 Agent 工具所需子集的等价构建器，产出普通 JSON Schema 对象。
+const AGENT_OPTIONAL_SCHEMAS = new WeakSet();
+const Type = {
+  Object(properties = {}, options = {}) {
+    const required = Object.entries(properties).filter(([, schema]) => !AGENT_OPTIONAL_SCHEMAS.has(schema)).map(([key]) => key);
+    return { type: "object", properties, ...(required.length ? { required } : {}), ...options };
+  },
+  String(options = {}) { return { type: "string", ...options }; },
+  Integer(options = {}) { return { type: "integer", ...options }; },
+  Boolean(options = {}) { return { type: "boolean", ...options }; },
+  Array(items, options = {}) { return { type: "array", items, ...options }; },
+  Record(additionalProperties = {}, options = {}) { return { type: "object", additionalProperties, ...options }; },
+  Any() { return {}; },
+  Literal(value) {
+    return typeof value === "string" ? { type: "string", enum: [value] } : { const: value };
+  },
+  Union(types, options = {}) {
+    if (types.every((schema) => Array.isArray(schema.enum) && schema.enum.length === 1)) {
+      const values = types.map((schema) => schema.enum[0]);
+      const allStrings = values.every((value) => typeof value === "string");
+      return { ...(allStrings ? { type: "string" } : {}), enum: values, ...options };
+    }
+    return { anyOf: types, ...options };
+  },
+  Optional(schema) {
+    AGENT_OPTIONAL_SCHEMAS.add(schema);
+    return schema;
+  }
+};
+
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
@@ -1530,7 +1562,6 @@ ${currentContext}`;
   }
 
   createTools(session, runtime, { allowDelegation = true } = {}) {
-    const { Type } = runtime.pi;
     const modules = getPublicRoomModuleCatalog();
     return [
       ...(allowDelegation ? [{

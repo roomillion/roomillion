@@ -521,7 +521,7 @@ async function runSmokeCheck(dataRoot) {
     const source = await window.workbench.saveProvider({
       label: "冒烟 MiMo 连接",
       providerId: "xiaomi-token-plan-cn",
-      model: "mimo-v2.5",
+      model: "mimo-v2.6-flash",
       apiKey: "smoke-mimo-token",
       rememberKey: false
     });
@@ -546,13 +546,13 @@ async function runSmokeCheck(dataRoot) {
     };
     search.value = "";
     search.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
-    document.querySelector('[data-provider-model-id="mimo-v2.5-pro"]')?.click();
+    document.querySelector('[data-provider-model-id="mimo-v2.6-pro"]')?.click();
     result.quickAdd = {
       hasAction: Boolean(addButton),
       selectedProvider: document.getElementById("providerSelect").value,
       providerLocked: document.getElementById("providerSelect").disabled,
       selectedModels: [...document.querySelectorAll("[data-provider-model-id]:checked:not(:disabled)")].map((input) => input.dataset.providerModelId),
-      enabledModelCanToggle: !document.querySelector('[data-provider-model-id="mimo-v2.5"]').disabled,
+      enabledModelCanToggle: !document.querySelector('[data-provider-model-id="mimo-v2.6-flash"]').disabled,
       keyRequired: document.getElementById("providerApiKey").required,
       keyValue: document.getElementById("providerApiKey").value,
       reuseVisible: !document.getElementById("credentialReuseNotice").hidden,
@@ -570,8 +570,8 @@ async function runSmokeCheck(dataRoot) {
     result.editPreservesDefault = providerFormPayload().activate === false;
     closeProviderEditor();
     startProviderModel(source);
-    document.querySelector('[data-provider-model-id="mimo-v2.5"]').click();
-    result.canUncheckConfigured = !document.querySelector('[data-provider-model-id="mimo-v2.5"]').checked;
+    document.querySelector('[data-provider-model-id="mimo-v2.6-flash"]').click();
+    result.canUncheckConfigured = !document.querySelector('[data-provider-model-id="mimo-v2.6-flash"]').checked;
     const originalConfirm = window.confirm;
     window.confirm = () => true;
     try {
@@ -620,9 +620,9 @@ async function runSmokeCheck(dataRoot) {
     !providerUiResult.pickerClosedAfterSelection ||
     !providerUiResult.providerCatalogSummary.includes(`Pi 原生 ${providerUiResult.providerCount - 1} 个`) ||
     providerUiResult.selectedProvider !== "xiaomi-token-plan-cn" ||
-    !providerUiResult.models.includes("mimo-v2.5") ||
-    !providerUiResult.models.includes("mimo-v2.5-pro") ||
-    providerUiResult.selectedModels.join(",") !== "mimo-v2.5" ||
+    !providerUiResult.models.includes("mimo-v2.6-flash") ||
+    !providerUiResult.models.includes("mimo-v2.6-pro") ||
+    providerUiResult.selectedModels.join(",") !== "mimo-v2.6-flash" ||
     !providerUiResult.customFieldsHidden ||
     !providerUiResult.apiKeyRequired ||
     !providerUiResult.endpoint.includes("token-plan-cn.xiaomimimo.com") ||
@@ -630,7 +630,7 @@ async function runSmokeCheck(dataRoot) {
     Object.values(providerUiResult.manageSearch || {}).some((value) => value !== true) ||
     providerUiResult.quickAdd.selectedProvider !== "xiaomi-token-plan-cn" ||
     !providerUiResult.quickAdd.providerLocked ||
-    providerUiResult.quickAdd.selectedModels.join(",") !== "mimo-v2.5,mimo-v2.5-pro" ||
+    providerUiResult.quickAdd.selectedModels.join(",") !== "mimo-v2.6-flash,mimo-v2.6-pro" ||
     !providerUiResult.quickAdd.enabledModelCanToggle ||
     providerUiResult.quickAdd.keyRequired ||
     providerUiResult.quickAdd.keyValue !== "" ||
@@ -643,7 +643,7 @@ async function runSmokeCheck(dataRoot) {
     !providerUiResult.editPreservesDefault ||
     !providerUiResult.canUncheckConfigured ||
     providerUiResult.afterUncheck.length !== 1 ||
-    providerUiResult.afterUncheck[0].model !== "mimo-v2.5-pro" ||
+    providerUiResult.afterUncheck[0].model !== "mimo-v2.6-pro" ||
     !providerUiResult.afterUncheck[0].isActive ||
     !providerUiResult.deleteProviderActionVisible ||
     providerUiResult.afterDeleteProvider !== 0

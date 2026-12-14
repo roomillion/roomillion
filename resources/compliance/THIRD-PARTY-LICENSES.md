@@ -1,19 +1,20 @@
 # 第三方逐包许可证与版权原文
 
-对应工作台 0.4.6。以下 414 项包含应用运行依赖、官方资源来源与传递依赖及 Electron；这是保守的构建来源清单，不代表每个源码包都完整分发。各包原始版权/许可内容在链接文件内保留，不以统一版权行替代。作者与来源元数据、每份原文的 SHA-256 见 [license-inventory.json](license-inventory.json)。
+对应工作台 0.4.6。以下 407 项包含应用运行依赖、官方资源来源与传递依赖及 Electron；这是保守的构建来源清单，不代表每个源码包都完整分发。各包原始版权/许可内容在链接文件内保留，不以统一版权行替代。作者与来源元数据、每份原文的 SHA-256 见 [license-inventory.json](license-inventory.json)。
 
 本索引中的“已收集”仅表示找到了原始文件，不证明条款完整性或所有法律义务均已履行。
 
 | 组件与版本 | 许可元数据 | 原文与归属材料 | 状态 |
 | --- | --- | --- | --- |
 | @antfu/install-pkg@2.0.1 | MIT | [LICENSE](licenses/npm/%40antfu/install-pkg/2.0.1/LICENSE) · [package.json](licenses/npm/%40antfu/install-pkg/2.0.1/package.json) | 已收集原文（非法律认证） |
-| @anthropic-ai/sdk@0.124.0 | MIT | [LICENSE](licenses/npm/%40anthropic-ai/sdk/0.124.0/LICENSE) · [LICENSE.md](licenses/npm/%40anthropic-ai/sdk/0.124.0/src/internal/qs/LICENSE.md) · [package.json](licenses/npm/%40anthropic-ai/sdk/0.124.0/package.json) | 已收集原文（非法律认证） |
+| @anthropic-ai/sdk@0.129.0 | MIT | [LICENSE](licenses/npm/%40anthropic-ai/sdk/0.129.0/LICENSE) · [LICENSE.md](licenses/npm/%40anthropic-ai/sdk/0.129.0/src/internal/qs/LICENSE.md) · [package.json](licenses/npm/%40anthropic-ai/sdk/0.129.0/package.json) | 已收集原文（非法律认证） |
 | @aws-sdk/client-bedrock-runtime@3.1127.0 | Apache-2.0 | [LICENSE](licenses/npm/%40aws-sdk/client-bedrock-runtime/3.1127.0/LICENSE) · [package.json](licenses/npm/%40aws-sdk/client-bedrock-runtime/3.1127.0/package.json) | 已收集原文（非法律认证） |
 | @aws-sdk/core@3.978.1 | Apache-2.0 | [LICENSE](licenses/npm/%40aws-sdk/core/3.978.1/LICENSE) · [package.json](licenses/npm/%40aws-sdk/core/3.978.1/package.json) | 已收集原文（非法律认证） |
 | @aws-sdk/credential-provider-env@3.972.72 | Apache-2.0 | [LICENSE](licenses/npm/%40aws-sdk/credential-provider-env/3.972.72/LICENSE) · [package.json](licenses/npm/%40aws-sdk/credential-provider-env/3.972.72/package.json) | 已收集原文（非法律认证） |
 | @aws-sdk/credential-provider-http@3.972.74 | Apache-2.0 | [aws-sdk-js-v3-c68e50e-LICENSE](licenses/npm/%40aws-sdk/credential-provider-http/3.972.74/upstream/aws-sdk-js-v3-c68e50e-LICENSE) · [package.json](licenses/npm/%40aws-sdk/credential-provider-http/3.972.74/package.json) | 已收集原文（非法律认证） |
 | @aws-sdk/credential-provider-ini@3.973.17 | Apache-2.0 | [LICENSE](licenses/npm/%40aws-sdk/credential-provider-ini/3.973.17/LICENSE) · [package.json](licenses/npm/%40aws-sdk/credential-provider-ini/3.973.17/package.json) | 已收集原文（非法律认证） |
 | @aws-sdk/credential-provider-login@3.972.79 | Apache-2.0 | [aws-sdk-js-v3-c68e50e-LICENSE](licenses/npm/%40aws-sdk/credential-provider-login/3.972.79/upstream/aws-sdk-js-v3-c68e50e-LICENSE) · [package.json](licenses/npm/%40aws-sdk/credential-provider-login/3.972.79/package.json) | 已收集原文（非法律认证） |
+| @aws-sdk/credential-provider-node@3.972.82 | Apache-2.0 | [LICENSE](licenses/npm/%40aws-sdk/credential-provider-node/3.972.82/LICENSE) · [package.json](licenses/npm/%40aws-sdk/credential-provider-node/3.972.82/package.json) | 已收集原文（非法律认证） |
 | @aws-sdk/credential-provider-node@3.972.84 | Apache-2.0 | [LICENSE](licenses/npm/%40aws-sdk/credential-provider-node/3.972.84/LICENSE) · [package.json](licenses/npm/%40aws-sdk/credential-provider-node/3.972.84/package.json) | 已收集原文（非法律认证） |
 | @aws-sdk/credential-provider-process@3.972.72 | Apache-2.0 | [LICENSE](licenses/npm/%40aws-sdk/credential-provider-process/3.972.72/LICENSE) · [package.json](licenses/npm/%40aws-sdk/credential-provider-process/3.972.72/package.json) | 已收集原文（非法律认证） |
 | @aws-sdk/credential-provider-sso@3.973.16 | Apache-2.0 | [LICENSE](licenses/npm/%40aws-sdk/credential-provider-sso/3.973.16/LICENSE) · [package.json](licenses/npm/%40aws-sdk/credential-provider-sso/3.973.16/package.json) | 已收集原文（非法律认证） |
@@ -43,14 +44,13 @@
 | @cropper/elements@2.2.0 | MIT | [LICENSE](licenses/npm/%40cropper/elements/2.2.0/LICENSE) · [package.json](licenses/npm/%40cropper/elements/2.2.0/package.json) | 已收集原文（非法律认证） |
 | @cropper/utils@2.2.0 | MIT | [LICENSE](licenses/npm/%40cropper/utils/2.2.0/LICENSE) · [package.json](licenses/npm/%40cropper/utils/2.2.0/package.json) | 已收集原文（非法律认证） |
 | @dimforge/rapier3d-compat@0.20.0 | Apache-2.0；模块选择 Apache-2.0 | [LICENSE](licenses/npm/%40dimforge/rapier3d-compat/0.20.0/LICENSE) · [package.json](licenses/npm/%40dimforge/rapier3d-compat/0.20.0/package.json) | 已收集原文（非法律认证） |
-| @earendil-works/chord@0.87.1 | MIT | [pi-0.87.1-LICENSE](licenses/npm/%40earendil-works/chord/0.87.1/upstream/pi-0.87.1-LICENSE) · [package.json](licenses/npm/%40earendil-works/chord/0.87.1/package.json) | 已收集原文（非法律认证） |
-| @earendil-works/pi-agent-core@0.87.1 | MIT | [pi-0.87.1-LICENSE](licenses/npm/%40earendil-works/pi-agent-core/0.87.1/upstream/pi-0.87.1-LICENSE) · [package.json](licenses/npm/%40earendil-works/pi-agent-core/0.87.1/package.json) | 已收集原文（非法律认证） |
-| @earendil-works/pi-ai@0.87.1 | MIT | [pi-0.87.1-LICENSE](licenses/npm/%40earendil-works/pi-ai/0.87.1/upstream/pi-0.87.1-LICENSE) · [package.json](licenses/npm/%40earendil-works/pi-ai/0.87.1/package.json) | 已收集原文（非法律认证） |
-| @earendil-works/pi-telemetry@0.87.1 | MIT | [pi-0.87.1-LICENSE](licenses/npm/%40earendil-works/pi-telemetry/0.87.1/upstream/pi-0.87.1-LICENSE) · [package.json](licenses/npm/%40earendil-works/pi-telemetry/0.87.1/package.json) | 已收集原文（非法律认证） |
-| @esbuild/win32-x64@0.28.2 | MIT | [esbuild-0.28.2-LICENSE.md](licenses/npm/%40esbuild/win32-x64/0.28.2/upstream/esbuild-0.28.2-LICENSE.md) · [package.json](licenses/npm/%40esbuild/win32-x64/0.28.2/package.json) | 已收集原文（非法律认证） |
+| @earendil-works/pi-agent-core@1.10.0 | MIT | [pi-1.10.0-LICENSE](licenses/npm/%40earendil-works/pi-agent-core/1.10.0/upstream/pi-1.10.0-LICENSE) · [package.json](licenses/npm/%40earendil-works/pi-agent-core/1.10.0/package.json) | 已收集原文（非法律认证） |
+| @earendil-works/pi-ai@1.10.0 | MIT | [pi-1.10.0-LICENSE](licenses/npm/%40earendil-works/pi-ai/1.10.0/upstream/pi-1.10.0-LICENSE) · [package.json](licenses/npm/%40earendil-works/pi-ai/1.10.0/package.json) | 已收集原文（非法律认证） |
+| @earendil-works/pi-schema@1.10.0 | MIT | [pi-1.10.0-LICENSE](licenses/npm/%40earendil-works/pi-schema/1.10.0/upstream/pi-1.10.0-LICENSE) · [package.json](licenses/npm/%40earendil-works/pi-schema/1.10.0/package.json) | 已收集原文（非法律认证） |
+| @earendil-works/pi-telemetry@1.10.0 | MIT | [pi-1.10.0-LICENSE](licenses/npm/%40earendil-works/pi-telemetry/1.10.0/upstream/pi-1.10.0-LICENSE) · [package.json](licenses/npm/%40earendil-works/pi-telemetry/1.10.0/package.json) | 已收集原文（非法律认证） |
 | @fast-csv/format@4.3.5 | MIT | [LICENSE](licenses/npm/%40fast-csv/format/4.3.5/LICENSE) · [package.json](licenses/npm/%40fast-csv/format/4.3.5/package.json) | 已收集原文（非法律认证） |
 | @fast-csv/parse@4.3.6 | MIT | [LICENSE](licenses/npm/%40fast-csv/parse/4.3.6/LICENSE) · [package.json](licenses/npm/%40fast-csv/parse/4.3.6/package.json) | 已收集原文（非法律认证） |
-| @google/genai@2.21.0 | Apache-2.0 | [LICENSE](licenses/npm/%40google/genai/2.21.0/LICENSE) · [package.json](licenses/npm/%40google/genai/2.21.0/package.json) | 已收集原文（非法律认证） |
+| @google/genai@3.6.1 | Apache-2.0 | [LICENSE](licenses/npm/%40google/genai/3.6.1/LICENSE) · [package.json](licenses/npm/%40google/genai/3.6.1/package.json) | 已收集原文（非法律认证） |
 | @iconify/types@2.0.0 | MIT | [license.txt](licenses/npm/%40iconify/types/2.0.0/license.txt) · [package.json](licenses/npm/%40iconify/types/2.0.0/package.json) | 已收集原文（非法律认证） |
 | @iconify/utils@3.1.5 | MIT | [licenses.d.ts](licenses/npm/%40iconify/utils/3.1.5/lib/misc/licenses.d.ts) · [licenses.js](licenses/npm/%40iconify/utils/3.1.5/lib/misc/licenses.js) · [license.txt](licenses/npm/%40iconify/utils/3.1.5/license.txt) · [package.json](licenses/npm/%40iconify/utils/3.1.5/package.json) | 已收集原文（非法律认证） |
 | @kurkle/color@0.3.4 | MIT | [LICENSE.md](licenses/npm/%40kurkle/color/0.3.4/LICENSE.md) · [package.json](licenses/npm/%40kurkle/color/0.3.4/package.json) | 已收集原文（非法律认证） |
@@ -75,7 +75,6 @@
 | @smithy/node-http-handler@4.12.1 | Apache-2.0 | [LICENSE](licenses/npm/%40smithy/node-http-handler/4.12.1/LICENSE) · [package.json](licenses/npm/%40smithy/node-http-handler/4.12.1/package.json) | 已收集原文（非法律认证） |
 | @smithy/signature-v4@5.7.3 | Apache-2.0 | [LICENSE](licenses/npm/%40smithy/signature-v4/5.7.3/LICENSE) · [package.json](licenses/npm/%40smithy/signature-v4/5.7.3/package.json) | 已收集原文（非法律认证） |
 | @smithy/types@4.19.0 | Apache-2.0 | [LICENSE](licenses/npm/%40smithy/types/4.19.0/LICENSE) · [package.json](licenses/npm/%40smithy/types/4.19.0/package.json) | 已收集原文（非法律认证） |
-| @stablelib/base64@1.0.1 | MIT | [LICENSE](licenses/npm/%40stablelib/base64/1.0.1/LICENSE) · [package.json](licenses/npm/%40stablelib/base64/1.0.1/package.json) | 已收集原文（非法律认证） |
 | @types/d3-array@3.2.2 | MIT | [LICENSE](licenses/npm/%40types/d3-array/3.2.2/LICENSE) · [package.json](licenses/npm/%40types/d3-array/3.2.2/package.json) | 已收集原文（非法律认证） |
 | @types/d3-axis@3.0.6 | MIT | [LICENSE](licenses/npm/%40types/d3-axis/3.0.6/LICENSE) · [package.json](licenses/npm/%40types/d3-axis/3.0.6/package.json) | 已收集原文（非法律认证） |
 | @types/d3-brush@3.0.6 | MIT | [LICENSE](licenses/npm/%40types/d3-brush/3.0.6/LICENSE) · [package.json](licenses/npm/%40types/d3-brush/3.0.6/package.json) | 已收集原文（非法律认证） |
@@ -207,7 +206,6 @@
 | decamelize@1.2.0 | MIT | [license](licenses/npm/decamelize/1.2.0/license) · [package.json](licenses/npm/decamelize/1.2.0/package.json) | 已收集原文（非法律认证） |
 | decimal.js@10.6.0 | MIT；模块选择 MIT | [LICENCE.md](licenses/npm/decimal.js/10.6.0/LICENCE.md) · [package.json](licenses/npm/decimal.js/10.6.0/package.json) | 已收集原文（非法律认证） |
 | delaunator@5.1.0 | ISC | [LICENSE](licenses/npm/delaunator/5.1.0/LICENSE) · [package.json](licenses/npm/delaunator/5.1.0/package.json) | 已收集原文（非法律认证） |
-| diff@8.0.4 | BSD-3-Clause | [LICENSE](licenses/npm/diff/8.0.4/LICENSE) · [package.json](licenses/npm/diff/8.0.4/package.json) | 已收集原文（非法律认证） |
 | dijkstrajs@1.0.3 | MIT | [LICENSE.md](licenses/npm/dijkstrajs/1.0.3/LICENSE.md) · [package.json](licenses/npm/dijkstrajs/1.0.3/package.json) | 已收集原文（非法律认证） |
 | dingbat-to-unicode@1.0.1 | BSD-2-Clause | [package.json](licenses/npm/dingbat-to-unicode/1.0.1/package.json) · [README.md](licenses/npm/dingbat-to-unicode/1.0.1/README.md) | 需核对原文 |
 | docx-preview@0.4.0 | Apache-2.0；模块选择 Apache-2.0 | [LICENSE](licenses/npm/docx-preview/0.4.0/LICENSE) · [package.json](licenses/npm/docx-preview/0.4.0/package.json) | 已收集原文（非法律认证） |
@@ -220,7 +218,6 @@
 | electron@44.0.0 | MIT | [LICENSE](licenses/npm/electron/44.0.0/LICENSE) · [package.json](licenses/npm/electron/44.0.0/package.json) | 已收集原文（非法律认证） |
 | end-of-stream@1.4.5 | MIT | [LICENSE](licenses/npm/end-of-stream/1.4.5/LICENSE) · [package.json](licenses/npm/end-of-stream/1.4.5/package.json) | 已收集原文（非法律认证） |
 | es-toolkit@1.52.0 | MIT | [LICENSE](licenses/npm/es-toolkit/1.52.0/LICENSE) · [NOTICE](licenses/npm/es-toolkit/1.52.0/NOTICE) · [package.json](licenses/npm/es-toolkit/1.52.0/package.json) | 已收集原文（非法律认证） |
-| esbuild@0.28.2 | MIT | [LICENSE.md](licenses/npm/esbuild/0.28.2/LICENSE.md) · [package.json](licenses/npm/esbuild/0.28.2/package.json) | 已收集原文（非法律认证） |
 | escape-latex@1.2.0 | MIT | [LICENSE.md](licenses/npm/escape-latex/1.2.0/LICENSE.md) · [package.json](licenses/npm/escape-latex/1.2.0/package.json) | 已收集原文（非法律认证） |
 | eventemitter3@5.0.4 | MIT | [LICENSE](licenses/npm/eventemitter3/5.0.4/LICENSE) · [package.json](licenses/npm/eventemitter3/5.0.4/package.json) | 已收集原文（非法律认证） |
 | exceljs@4.4.0 | MIT；模块选择 MIT | [LICENSE](licenses/npm/exceljs/4.4.0/dist/LICENSE) · [LICENSE](licenses/npm/exceljs/4.4.0/LICENSE) · [package.json](licenses/npm/exceljs/4.4.0/package.json) | 已收集原文（非法律认证） |
@@ -228,7 +225,6 @@
 | fast-csv@4.3.6 | MIT | [LICENSE](licenses/npm/fast-csv/4.3.6/LICENSE) · [package.json](licenses/npm/fast-csv/4.3.6/package.json) | 已收集原文（非法律认证） |
 | fast-diff@1.3.0 | Apache-2.0 | [LICENSE](licenses/npm/fast-diff/1.3.0/LICENSE) · [package.json](licenses/npm/fast-diff/1.3.0/package.json) | 已收集原文（非法律认证） |
 | fast-png@6.4.0 | MIT | [LICENSE](licenses/npm/fast-png/6.4.0/LICENSE) · [package.json](licenses/npm/fast-png/6.4.0/package.json) | 已收集原文（非法律认证） |
-| fast-sha256@1.3.0 | Unlicense | [LICENSE](licenses/npm/fast-sha256/1.3.0/LICENSE) · [package.json](licenses/npm/fast-sha256/1.3.0/package.json) | 已收集原文（非法律认证） |
 | fastdom@1.0.12 | MIT | [README.md](licenses/npm/fastdom/1.0.12/upstream/README.md) · [package.json](licenses/npm/fastdom/1.0.12/package.json) | 已收集原文（非法律认证） |
 | fetch-blob@3.2.0 | MIT | [LICENSE](licenses/npm/fetch-blob/3.2.0/LICENSE) · [package.json](licenses/npm/fetch-blob/3.2.0/package.json) | 已收集原文（非法律认证） |
 | fflate@0.8.3 | MIT | [LICENSE](licenses/npm/fflate/0.8.3/LICENSE) · [package.json](licenses/npm/fflate/0.8.3/package.json) | 已收集原文（非法律认证） |
@@ -256,7 +252,6 @@
 | iconv-lite@0.6.3 | MIT | [LICENSE](licenses/npm/iconv-lite/0.6.3/LICENSE) · [package.json](licenses/npm/iconv-lite/0.6.3/package.json) | 已收集原文（非法律认证） |
 | iconv-lite@0.7.3 | MIT | [LICENSE](licenses/npm/iconv-lite/0.7.3/LICENSE) · [package.json](licenses/npm/iconv-lite/0.7.3/package.json) | 已收集原文（非法律认证） |
 | ieee754@1.2.1 | BSD-3-Clause | [LICENSE](licenses/npm/ieee754/1.2.1/LICENSE) · [package.json](licenses/npm/ieee754/1.2.1/package.json) | 已收集原文（非法律认证） |
-| ignore@7.0.8 | MIT | [LICENSE-MIT](licenses/npm/ignore/7.0.8/LICENSE-MIT) · [package.json](licenses/npm/ignore/7.0.8/package.json) | 已收集原文（非法律认证） |
 | image-size@1.2.1 | MIT | [LICENSE](licenses/npm/image-size/1.2.1/LICENSE) · [package.json](licenses/npm/image-size/1.2.1/package.json) | 已收集原文（非法律认证） |
 | immediate@3.0.6 | MIT | [LICENSE.txt](licenses/npm/immediate/3.0.6/LICENSE.txt) · [package.json](licenses/npm/immediate/3.0.6/package.json) | 已收集原文（非法律认证） |
 | import-meta-resolve@4.2.0 | MIT | [license](licenses/npm/import-meta-resolve/4.2.0/license) · [package.json](licenses/npm/import-meta-resolve/4.2.0/package.json) | 已收集原文（非法律认证） |
@@ -316,7 +311,7 @@
 | normalize-path@3.0.0 | MIT | [LICENSE](licenses/npm/normalize-path/3.0.0/LICENSE) · [package.json](licenses/npm/normalize-path/3.0.0/package.json) | 已收集原文（非法律认证） |
 | noto-cjk@2.004 | OFL-1.1；模块选择 OFL-1.1 | [LICENSE](licenses/vendor/noto-cjk/2.004/LICENSE) | 已收集原文（非法律认证） |
 | once@1.4.0 | ISC | [LICENSE](licenses/npm/once/1.4.0/LICENSE) · [package.json](licenses/npm/once/1.4.0/package.json) | 已收集原文（非法律认证） |
-| openai@6.40.0 | Apache-2.0 | [LICENSE](licenses/npm/openai/6.40.0/LICENSE) · [LICENSE](licenses/npm/openai/6.40.0/src/_vendor/zod-to-json-schema/LICENSE) · [LICENSE.md](licenses/npm/openai/6.40.0/src/internal/qs/LICENSE.md) · [package.json](licenses/npm/openai/6.40.0/package.json) | 已收集原文（非法律认证） |
+| openai@7.59.0 | Apache-2.0 | [LICENSE](licenses/npm/openai/7.59.0/LICENSE) · [LICENSE](licenses/npm/openai/7.59.0/src/_vendor/partial-json-parser/LICENSE) · [LICENSE](licenses/npm/openai/7.59.0/src/_vendor/zod-to-json-schema/LICENSE) · [LICENSE.md](licenses/npm/openai/7.59.0/src/internal/qs/LICENSE.md) · [package.json](licenses/npm/openai/7.59.0/package.json) | 已收集原文（非法律认证） |
 | option@0.2.4 | BSD-2-Clause | [LICENSE](licenses/npm/option/0.2.4/LICENSE) · [package.json](licenses/npm/option/0.2.4/package.json) | 已收集原文（非法律认证） |
 | p-limit@2.3.0 | MIT | [license](licenses/npm/p-limit/2.3.0/license) · [package.json](licenses/npm/p-limit/2.3.0/package.json) | 已收集原文（非法律认证） |
 | p-locate@4.1.0 | MIT | [license](licenses/npm/p-locate/4.1.0/license) · [package.json](licenses/npm/p-locate/4.1.0/package.json) | 已收集原文（非法律认证） |
@@ -372,7 +367,7 @@
 | sprintf-js@1.0.3 | BSD-3-Clause | [LICENSE](licenses/npm/sprintf-js/1.0.3/LICENSE) · [package.json](licenses/npm/sprintf-js/1.0.3/package.json) | 已收集原文（非法律认证） |
 | sql.js@1.14.2 | MIT | [AUTHORS](licenses/npm/sql.js/1.14.2/AUTHORS) · [LICENSE](licenses/npm/sql.js/1.14.2/LICENSE) · [package.json](licenses/npm/sql.js/1.14.2/package.json) | 已收集原文（非法律认证） |
 | stackblur-canvas@2.7.0 | MIT | [LICENSE-MIT.txt](licenses/npm/stackblur-canvas/2.7.0/LICENSE-MIT.txt) · [package.json](licenses/npm/stackblur-canvas/2.7.0/package.json) | 已收集原文（非法律认证） |
-| standardwebhooks@1.1.1 | MIT | [standardwebhooks-1.1.1-LICENSE](licenses/npm/standardwebhooks/1.1.1/upstream/standardwebhooks-1.1.1-LICENSE) · [package.json](licenses/npm/standardwebhooks/1.1.1/package.json) | 已收集原文（非法律认证） |
+| standardwebhooks@1.4.2 | MIT | [LICENSE](licenses/npm/standardwebhooks/1.4.2/LICENSE) · [package.json](licenses/npm/standardwebhooks/1.4.2/package.json) | 已收集原文（非法律认证） |
 | strictdom@1.0.1 | MIT | [README.md](licenses/npm/strictdom/1.0.1/upstream/README.md) · [package.json](licenses/npm/strictdom/1.0.1/package.json) | 已收集原文（非法律认证） |
 | string_decoder@1.1.1 | MIT | [LICENSE](licenses/npm/string_decoder/1.1.1/LICENSE) · [package.json](licenses/npm/string_decoder/1.1.1/package.json) | 已收集原文（非法律认证） |
 | string-width@4.2.3 | MIT | [license](licenses/npm/string-width/4.2.3/license) · [package.json](licenses/npm/string-width/4.2.3/package.json) | 已收集原文（非法律认证） |
@@ -392,7 +387,6 @@
 | tslib@1.14.1 | 0BSD | [LICENSE.txt](licenses/npm/tslib/1.14.1/LICENSE.txt) · [package.json](licenses/npm/tslib/1.14.1/package.json) | 已收集原文（非法律认证） |
 | tslib@2.3.0 | 0BSD | [LICENSE.txt](licenses/npm/tslib/2.3.0/LICENSE.txt) · [package.json](licenses/npm/tslib/2.3.0/package.json) | 已收集原文（非法律认证） |
 | tslib@2.8.1 | 0BSD | [LICENSE.txt](licenses/npm/tslib/2.8.1/LICENSE.txt) · [package.json](licenses/npm/tslib/2.8.1/package.json) | 已收集原文（非法律认证） |
-| typebox@1.3.27 | MIT | [license](licenses/npm/typebox/1.3.27/license) · [package.json](licenses/npm/typebox/1.3.27/package.json) | 已收集原文（非法律认证） |
 | typed-function@4.2.2 | MIT | [LICENSE](licenses/npm/typed-function/4.2.2/LICENSE) · [package.json](licenses/npm/typed-function/4.2.2/package.json) | 已收集原文（非法律认证） |
 | underscore@1.13.8 | MIT | [LICENSE](licenses/npm/underscore/1.13.8/LICENSE) · [package.json](licenses/npm/underscore/1.13.8/package.json) | 已收集原文（非法律认证） |
 | undici-types@6.21.0 | MIT | [LICENSE](licenses/npm/undici-types/6.21.0/LICENSE) · [package.json](licenses/npm/undici-types/6.21.0/package.json) | 已收集原文（非法律认证） |
@@ -406,14 +400,13 @@
 | web-streams-polyfill@3.3.3 | MIT | [LICENSE](licenses/npm/web-streams-polyfill/3.3.3/LICENSE) · [package.json](licenses/npm/web-streams-polyfill/3.3.3/package.json) | 已收集原文（非法律认证） |
 | which-module@2.0.1 | ISC | [LICENSE](licenses/npm/which-module/2.0.1/LICENSE) · [package.json](licenses/npm/which-module/2.0.1/package.json) | 已收集原文（非法律认证） |
 | wrap-ansi@6.2.0 | MIT | [license](licenses/npm/wrap-ansi/6.2.0/license) · [package.json](licenses/npm/wrap-ansi/6.2.0/package.json) | 已收集原文（非法律认证） |
-| ws@8.21.3 | MIT | [LICENSE](licenses/npm/ws/8.21.3/LICENSE) · [package.json](licenses/npm/ws/8.21.3/package.json) | 已收集原文（非法律认证） |
+| ws@8.23.2 | MIT | [LICENSE](licenses/npm/ws/8.23.2/LICENSE) · [package.json](licenses/npm/ws/8.23.2/package.json) | 已收集原文（非法律认证） |
 | xlsx@0.20.3 | Apache-2.0；模块选择 Apache-2.0 | [LICENSE](licenses/npm/xlsx/0.20.3/dist/LICENSE) · [LICENSE](licenses/npm/xlsx/0.20.3/LICENSE) · [package.json](licenses/npm/xlsx/0.20.3/package.json) | 已收集原文（非法律认证） |
 | xml-js@1.6.11 | MIT | [LICENSE](licenses/npm/xml-js/1.6.11/LICENSE) · [package.json](licenses/npm/xml-js/1.6.11/package.json) | 已收集原文（非法律认证） |
 | xml@1.0.1 | MIT | [LICENSE](licenses/npm/xml/1.0.1/LICENSE) · [package.json](licenses/npm/xml/1.0.1/package.json) | 已收集原文（非法律认证） |
 | xmlbuilder@10.1.1 | MIT | [LICENSE](licenses/npm/xmlbuilder/10.1.1/LICENSE) · [package.json](licenses/npm/xmlbuilder/10.1.1/package.json) | 已收集原文（非法律认证） |
 | xmlchars@2.2.0 | MIT | [LICENSE](licenses/npm/xmlchars/2.2.0/LICENSE) · [package.json](licenses/npm/xmlchars/2.2.0/package.json) | 已收集原文（非法律认证） |
 | y18n@4.0.3 | ISC | [LICENSE](licenses/npm/y18n/4.0.3/LICENSE) · [package.json](licenses/npm/y18n/4.0.3/package.json) | 已收集原文（非法律认证） |
-| yaml@2.9.0 | ISC | [LICENSE](licenses/npm/yaml/2.9.0/LICENSE) · [package.json](licenses/npm/yaml/2.9.0/package.json) | 已收集原文（非法律认证） |
 | yargs-parser@18.1.3 | ISC | [LICENSE.txt](licenses/npm/yargs-parser/18.1.3/LICENSE.txt) · [package.json](licenses/npm/yargs-parser/18.1.3/package.json) | 已收集原文（非法律认证） |
 | yargs@15.4.1 | MIT | [LICENSE](licenses/npm/yargs/15.4.1/LICENSE) · [package.json](licenses/npm/yargs/15.4.1/package.json) | 已收集原文（非法律认证） |
 | yauzl@3.4.0 | MIT | [LICENSE](licenses/npm/yauzl/3.4.0/LICENSE) · [package.json](licenses/npm/yauzl/3.4.0/package.json) | 已收集原文（非法律认证） |

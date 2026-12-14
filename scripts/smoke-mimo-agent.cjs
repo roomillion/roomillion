@@ -18,7 +18,7 @@ async function main() {
     const aiService = await new AiService(dataRoot).init();
     await aiService.saveProfile({
       providerId: "xiaomi-token-plan-cn",
-      model: "mimo-v2.5",
+      model: "mimo-v2.6-flash",
       apiKey
     });
     const checkpoints = [];
@@ -45,8 +45,12 @@ async function main() {
     const completed = await service.waitForIdle(session.id);
     if (completed.status !== "idle") throw new Error(completed.error || `Agent 状态异常：${completed.status}`);
     if (!completed.room) throw new Error("Agent 没有创建房间");
-    const buildSteps = completed.steps.filter((step) => step.toolName === "build_room");
-    if (!buildSteps.some((step) => step.status === "success")) throw new Error("Agent 没有成功调用 build_room");
+    // 现代 Agent 走自由草稿建房路径：begin_custom_room → write_custom_room_file → test_custom_room（旧 build_room 单工具已不存在）
+    const buildSteps = completed.steps.filter((step) =>
+      ["begin_custom_room", "write_custom_room_file", "test_custom_room"].includes(step.toolName));
+    if (!completed.steps.some((step) => step.toolName === "begin_custom_room" && step.status === "success")) throw new Error("Agent 没有成功开始构建房间");
+    if (!completed.steps.some((step) => step.toolName === "write_custom_room_file" && step.status === "success")) throw new Error("Agent 没有写入房间程序");
+    if (!completed.steps.some((step) => step.toolName === "test_custom_room" && step.status === "success")) throw new Error("Agent 没有通过房间隔离测试");
     if (completed.room.embeddedDependencies.length !== 0) throw new Error("房间不应打包工作台已有依赖");
     if ((completed.room.grantedPermissions.network || []).length !== 0) throw new Error("房间不应具有网络权限");
     const report = {
@@ -55,7 +59,7 @@ async function main() {
       createdAt: new Date().toISOString(),
       result: "PASS",
       provider: "xiaomi-token-plan-cn",
-      model: "mimo-v2.5",
+      model: "mimo-v2.6-flash",
       elapsedMs: Date.now() - startedAt,
       session: {
         messageCount: completed.messages.length,
@@ -71,6 +75,7 @@ async function main() {
         network: completed.room.grantedPermissions.network || []
       },
       buildSteps: buildSteps.map((step) => ({
+        tool: step.toolName,
         status: step.status,
         pageCount: step.details?.pageCount,
         componentTypes: step.details?.componentTypes,

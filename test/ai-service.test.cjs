@@ -379,12 +379,12 @@ test("Pi provider catalog supplies MiMo Token Plan settings and selectable model
   const mimo = catalog.find((provider) => provider.id === "xiaomi-token-plan-cn");
   assert.equal(mimo.source, "pi-builtin");
   assert.equal(mimo.baseUrl, "https://token-plan-cn.xiaomimimo.com/v1");
-  assert.equal(mimo.defaultModel, "mimo-v2.5");
-  assert.ok(["mimo-v2.5", "mimo-v2.5-pro"].every((id) => mimo.models.some((model) => model.id === id)));
+  assert.equal(mimo.defaultModel, "mimo-v2.6-flash");
+  assert.ok(["mimo-v2.6-flash", "mimo-v2.6-pro"].every((id) => mimo.models.some((model) => model.id === id)));
 
   const saved = await service.saveProfile({
     providerId: "xiaomi-token-plan-cn",
-    model: "mimo-v2.5",
+    model: "mimo-v2.6-flash",
     apiKey: "test-token-plan-key"
   });
   assert.equal(saved.name, "MiMo Token Plan（中国）");
@@ -394,7 +394,7 @@ test("Pi provider catalog supplies MiMo Token Plan settings and selectable model
   assert.equal(runtime.model.provider, "xiaomi-token-plan-cn");
   assert.equal(runtime.model.contextWindow, 1048576);
   const capabilities = await service.getActiveModelCapabilities();
-  assert.equal(capabilities.model, "mimo-v2.5");
+  assert.equal(capabilities.model, "mimo-v2.6-flash");
   assert.equal(capabilities.supportsImages, true);
   assert.deepEqual(capabilities.input, ["text", "image"]);
 });
@@ -414,7 +414,7 @@ test("workbench mirrors the complete Pi provider catalog and keeps Kimi Code sep
 
   const kimiCode = catalog.find((provider) => provider.id === "kimi-coding");
   assert.equal(kimiCode.displayName, "Kimi Code / Token Plan");
-  assert.equal(kimiCode.baseUrl, "https://api.kimi.com/coding");
+  assert.equal(kimiCode.baseUrl, "https://api.kimi.com/coding/v1");
   assert.equal(kimiCode.defaultModel, "kimi-for-coding");
   assert.equal(kimiCode.configurable, true);
   assert.equal(kimiCode.supportsApiKey, true);
@@ -422,12 +422,14 @@ test("workbench mirrors the complete Pi provider catalog and keeps Kimi Code sep
   assert.deepEqual(kimiCode.models.map((model) => model.id), [
     "k3",
     "k3-256k",
+    "k3.1-pro",
+    "k3.1-pro-highspeed",
     "kimi-for-coding",
     "kimi-for-coding-highspeed"
   ]);
   assert.ok(kimiCode.models.every((model) =>
-    model.api === "anthropic-messages" &&
-    model.baseUrl === "https://api.kimi.com/coding" &&
+    model.api === "openai-completions" &&
+    model.baseUrl === "https://api.kimi.com/coding/v1" &&
     model.input.includes("image")
   ));
 
@@ -441,8 +443,8 @@ test("workbench mirrors the complete Pi provider catalog and keeps Kimi Code sep
     model: "kimi-for-coding",
     apiKey: "test-kimi-code-key"
   });
-  assert.equal(saved.protocol, "anthropic-messages");
-  assert.equal(saved.baseUrl, "https://api.kimi.com/coding");
+  assert.equal(saved.protocol, "openai-completions");
+  assert.equal(saved.baseUrl, "https://api.kimi.com/coding/v1");
   const runtime = await service.createRuntime(saved.id);
   assert.equal(runtime.model.provider, "kimi-coding");
   assert.equal(runtime.model.id, "kimi-for-coding");
@@ -481,7 +483,10 @@ test("Pi providers requiring OAuth or advanced Azure parameters stay visible wit
   t.after(() => fsp.rm(tempRoot, { recursive: true, force: true }));
   const service = await new AiService(tempRoot).init();
   const catalog = await service.getProviderCatalog();
-  for (const providerId of ["openai-codex", "radius", "azure-openai-responses"]) {
+  // pi-ai 1.10.0 起 Radius 自带 36 个离线模型并支持 API Key，恢复可配置
+  const radius = catalog.find((entry) => entry.id === "radius");
+  assert.equal(radius.configurable, true);
+  for (const providerId of ["openai-codex", "azure"]) {
     const provider = catalog.find((entry) => entry.id === providerId);
     assert.ok(provider);
     assert.equal(provider.configurable, false);
@@ -569,14 +574,14 @@ test("multiple model profiles keep separate credentials and expose a sanitized r
   const daily = await service.saveProfile({
     label: "日常 MiMo",
     providerId: "xiaomi-token-plan-cn",
-    model: "mimo-v2.5",
+    model: "mimo-v2.6-flash",
     apiKey: "daily-key",
     rememberKey: true
   });
   const pro = await service.saveProfile({
     label: "MiMo Pro",
     providerId: "xiaomi-token-plan-cn",
-    model: "mimo-v2.5-pro",
+    model: "mimo-v2.6-pro",
     credentialSourceProfileId: daily.id,
     rememberKey: true,
     activate: false
@@ -606,7 +611,7 @@ test("multiple model profiles keep separate credentials and expose a sanitized r
     service.saveProfile({
       label: "错误复用",
       providerId: "xiaomi",
-      model: "mimo-v2.5",
+      model: "mimo-v2.6-flash",
       credentialSourceProfileId: daily.id,
       activate: false
     }),
@@ -651,8 +656,8 @@ test("deleting a provider's models together removes keys and room selections but
     decryptString: (buffer) => buffer.toString().slice("encrypted:".length)
   };
   const service = await new AiService(tempRoot, { secureStorage }).init();
-  const first = await service.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.5", apiKey: "first-key", rememberKey: true });
-  const second = await service.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.5-pro", credentialSourceProfileId: first.id, rememberKey: true, activate: false });
+  const first = await service.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.6-flash", apiKey: "first-key", rememberKey: true });
+  const second = await service.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.6-pro", credentialSourceProfileId: first.id, rememberKey: true, activate: false });
   const other = await service.saveProfile({ name: "本地服务", baseUrl: "http://127.0.0.1:8000/v1", model: "local-model", activate: false });
   await service.selectRoomModel("cn.roomillion.test", second.id);
   await service.selectRoomModelSlot("cn.roomillion.test", "vision", first.id);
@@ -757,7 +762,7 @@ test("fetchProviderModels reuses an existing session key when no transient key i
   await once(server, "listening");
   t.after(() => server.close());
   const service = await new AiService(await fsp.mkdtemp(path.join(os.tmpdir(), "zhibian-fetch-reuse-"))).init();
-  const saved = await service.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.5", apiKey: "stored-session-key" });
+  const saved = await service.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.6-flash", apiKey: "stored-session-key" });
   await withCatalogBaseUrlOverride(service, "xiaomi-token-plan-cn", `http://127.0.0.1:${server.address().port}/v1`);
   const result = await service.fetchProviderModels({ providerId: "xiaomi-token-plan-cn" });
   assert.deepEqual(result.models, [{ id: "mimo-v3" }]);

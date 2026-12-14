@@ -36,30 +36,30 @@
       }
     },
     {
-      "component": "@anthropic-ai/sdk@0.124.0",
+      "component": "@anthropic-ai/sdk@0.129.0",
       "name": "@anthropic-ai/sdk",
-      "version": "0.124.0",
+      "version": "0.129.0",
       "license": "MIT",
       "selectedLicense": null,
       "sourceRoot": "node_modules/@anthropic-ai/sdk",
       "files": [
         {
           "source": "node_modules/@anthropic-ai/sdk/LICENSE",
-          "path": "licenses/npm/@anthropic-ai/sdk/0.124.0/LICENSE",
+          "path": "licenses/npm/@anthropic-ai/sdk/0.129.0/LICENSE",
           "bytes": 1056,
           "sha256": "8bf96984ff8bcfae7e48cae76a529e8a25317ba9e02abf7fd3cc64fdf95657a6"
         },
         {
           "source": "node_modules/@anthropic-ai/sdk/src/internal/qs/LICENSE.md",
-          "path": "licenses/npm/@anthropic-ai/sdk/0.124.0/src/internal/qs/LICENSE.md",
+          "path": "licenses/npm/@anthropic-ai/sdk/0.129.0/src/internal/qs/LICENSE.md",
           "bytes": 1588,
           "sha256": "d8c77eaffed7f1f874b97f66ee47a557ae24fd59bae8ae14f9b1b84f26a94d2f"
         },
         {
           "source": "node_modules/@anthropic-ai/sdk/package.json",
-          "path": "licenses/npm/@anthropic-ai/sdk/0.124.0/package.json",
+          "path": "licenses/npm/@anthropic-ai/sdk/0.129.0/package.json",
           "bytes": 5778,
-          "sha256": "e9692cceae09a61d4168fca1fd47c1dd66b3798891b4cbe74cd21c331c20708a"
+          "sha256": "3da3840a09a3bfeac32aed68cfd7fa9ac952f41a00cabe335f806caa2966f3f1"
         }
       ],
       "status": "original-files-collected",
@@ -294,6 +294,42 @@
           "directory": "packages-internal/credential-provider-login"
         },
         "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-login"
+      }
+    },
+    {
+      "component": "@aws-sdk/credential-provider-node@3.972.82",
+      "name": "@aws-sdk/credential-provider-node",
+      "version": "3.972.82",
+      "license": "Apache-2.0",
+      "selectedLicense": null,
+      "sourceRoot": "node_modules/@earendil-works/pi-ai/node_modules/@aws-sdk/credential-provider-node",
+      "files": [
+        {
+          "source": "node_modules/@earendil-works/pi-ai/node_modules/@aws-sdk/credential-provider-node/LICENSE",
+          "path": "licenses/npm/@aws-sdk/credential-provider-node/3.972.82/LICENSE",
+          "bytes": 11357,
+          "sha256": "d82ceb8cbd004a2d4834085c557d55459f528e30268d95159ee1e4030a693a6e"
+        },
+        {
+          "source": "node_modules/@earendil-works/pi-ai/node_modules/@aws-sdk/credential-provider-node/package.json",
+          "path": "licenses/npm/@aws-sdk/credential-provider-node/3.972.82/package.json",
+          "bytes": 2422,
+          "sha256": "9c87b53f1b96c5d1ab0d88c4d27405c02d178bf9bf38554166a919d0411b4c47"
+        }
+      ],
+      "status": "original-files-collected",
+      "attributionMetadata": {
+        "author": {
+          "name": "AWS SDK for JavaScript Team",
+          "url": "https://aws.amazon.com/sdk-for-javascript/"
+        },
+        "contributors": null,
+        "repository": {
+          "type": "git",
+          "url": "https://github.com/aws/aws-sdk-js-v3.git",
+          "directory": "packages-internal/credential-provider-node"
+        },
+        "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-node"
       }
     },
     {
@@ -1299,69 +1335,31 @@
       }
     },
     {
-      "component": "@earendil-works/chord@0.87.1",
-      "name": "@earendil-works/chord",
-      "version": "0.87.1",
-      "license": "MIT",
-      "selectedLicense": null,
-      "sourceRoot": "node_modules/@earendil-works/chord",
-      "files": [
-        {
-          "source": "scripts/license-evidence/pi-0.87.1-LICENSE",
-          "path": "licenses/npm/@earendil-works/chord/0.87.1/upstream/pi-0.87.1-LICENSE",
-          "bytes": 1069,
-          "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
-        },
-        {
-          "source": "node_modules/@earendil-works/chord/package.json",
-          "path": "licenses/npm/@earendil-works/chord/0.87.1/package.json",
-          "bytes": 1572,
-          "sha256": "d0d7fdfbbdc99dcae01311b589bd1b8b0861892d7a2bb09e666a134bf870e692"
-        }
-      ],
-      "status": "original-files-collected",
-      "licenseEvidence": {
-        "file": "scripts/license-evidence/pi-0.87.1-LICENSE",
-        "source": "https://raw.githubusercontent.com/earendil-works/pi/v0.87.1/LICENSE",
-        "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
-      },
-      "attributionMetadata": {
-        "author": "Earendil Works",
-        "contributors": null,
-        "repository": {
-          "type": "git",
-          "url": "git+https://github.com/earendil-works/pi.git",
-          "directory": "packages/chord"
-        },
-        "homepage": null
-      }
-    },
-    {
-      "component": "@earendil-works/pi-agent-core@0.87.1",
+      "component": "@earendil-works/pi-agent-core@1.10.0",
       "name": "@earendil-works/pi-agent-core",
-      "version": "0.87.1",
+      "version": "1.10.0",
       "license": "MIT",
       "selectedLicense": null,
       "sourceRoot": "node_modules/@earendil-works/pi-agent-core",
       "files": [
         {
-          "source": "scripts/license-evidence/pi-0.87.1-LICENSE",
-          "path": "licenses/npm/@earendil-works/pi-agent-core/0.87.1/upstream/pi-0.87.1-LICENSE",
+          "source": "scripts/license-evidence/pi-1.10.0-LICENSE",
+          "path": "licenses/npm/@earendil-works/pi-agent-core/1.10.0/upstream/pi-1.10.0-LICENSE",
           "bytes": 1069,
-          "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
+          "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
         },
         {
           "source": "node_modules/@earendil-works/pi-agent-core/package.json",
-          "path": "licenses/npm/@earendil-works/pi-agent-core/0.87.1/package.json",
-          "bytes": 2810,
-          "sha256": "26f991ea26187d52978c303811f32032c9fcdaec197d4dcf08d793bedffdb87c"
+          "path": "licenses/npm/@earendil-works/pi-agent-core/1.10.0/package.json",
+          "bytes": 1084,
+          "sha256": "13fc71961c20a84ad75465f1accd007dbbf02465018bce87e5abb12e0f261116"
         }
       ],
       "status": "original-files-collected",
       "licenseEvidence": {
-        "file": "scripts/license-evidence/pi-0.87.1-LICENSE",
-        "source": "https://raw.githubusercontent.com/earendil-works/pi/v0.87.1/LICENSE",
-        "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
+        "file": "scripts/license-evidence/pi-1.10.0-LICENSE",
+        "source": "https://raw.githubusercontent.com/earendil-works/pi/v1.10.0/LICENSE",
+        "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
       },
       "attributionMetadata": {
         "author": "Mario Zechner",
@@ -1375,31 +1373,31 @@
       }
     },
     {
-      "component": "@earendil-works/pi-ai@0.87.1",
+      "component": "@earendil-works/pi-ai@1.10.0",
       "name": "@earendil-works/pi-ai",
-      "version": "0.87.1",
+      "version": "1.10.0",
       "license": "MIT",
       "selectedLicense": null,
       "sourceRoot": "node_modules/@earendil-works/pi-ai",
       "files": [
         {
-          "source": "scripts/license-evidence/pi-0.87.1-LICENSE",
-          "path": "licenses/npm/@earendil-works/pi-ai/0.87.1/upstream/pi-0.87.1-LICENSE",
+          "source": "scripts/license-evidence/pi-1.10.0-LICENSE",
+          "path": "licenses/npm/@earendil-works/pi-ai/1.10.0/upstream/pi-1.10.0-LICENSE",
           "bytes": 1069,
-          "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
+          "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
         },
         {
           "source": "node_modules/@earendil-works/pi-ai/package.json",
-          "path": "licenses/npm/@earendil-works/pi-ai/0.87.1/package.json",
-          "bytes": 2713,
-          "sha256": "0422fc7227a158c3c843c1540edfff017d2103be33ee48b882e2ff9032a5f7d2"
+          "path": "licenses/npm/@earendil-works/pi-ai/1.10.0/package.json",
+          "bytes": 3234,
+          "sha256": "16c94908ebbea894905ce77a44ed8883ec45ca698200627a278342efc774c900"
         }
       ],
       "status": "original-files-collected",
       "licenseEvidence": {
-        "file": "scripts/license-evidence/pi-0.87.1-LICENSE",
-        "source": "https://raw.githubusercontent.com/earendil-works/pi/v0.87.1/LICENSE",
-        "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
+        "file": "scripts/license-evidence/pi-1.10.0-LICENSE",
+        "source": "https://raw.githubusercontent.com/earendil-works/pi/v1.10.0/LICENSE",
+        "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
       },
       "attributionMetadata": {
         "author": "Mario Zechner",
@@ -1413,31 +1411,69 @@
       }
     },
     {
-      "component": "@earendil-works/pi-telemetry@0.87.1",
-      "name": "@earendil-works/pi-telemetry",
-      "version": "0.87.1",
+      "component": "@earendil-works/pi-schema@1.10.0",
+      "name": "@earendil-works/pi-schema",
+      "version": "1.10.0",
       "license": "MIT",
       "selectedLicense": null,
-      "sourceRoot": "node_modules/@earendil-works/pi-telemetry",
+      "sourceRoot": "node_modules/@earendil-works/pi-schema",
       "files": [
         {
-          "source": "scripts/license-evidence/pi-0.87.1-LICENSE",
-          "path": "licenses/npm/@earendil-works/pi-telemetry/0.87.1/upstream/pi-0.87.1-LICENSE",
+          "source": "scripts/license-evidence/pi-1.10.0-LICENSE",
+          "path": "licenses/npm/@earendil-works/pi-schema/1.10.0/upstream/pi-1.10.0-LICENSE",
           "bytes": 1069,
-          "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
+          "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
         },
         {
-          "source": "node_modules/@earendil-works/pi-telemetry/package.json",
-          "path": "licenses/npm/@earendil-works/pi-telemetry/0.87.1/package.json",
-          "bytes": 996,
-          "sha256": "779ed2fb46846eb4826e82722af9817493c055a86d3c59061e3ed40ce46e14f5"
+          "source": "node_modules/@earendil-works/pi-schema/package.json",
+          "path": "licenses/npm/@earendil-works/pi-schema/1.10.0/package.json",
+          "bytes": 1393,
+          "sha256": "7adb46df5faccc12fa34dc5b68620627678efcf8d339673dd2688972a618d7b2"
         }
       ],
       "status": "original-files-collected",
       "licenseEvidence": {
-        "file": "scripts/license-evidence/pi-0.87.1-LICENSE",
-        "source": "https://raw.githubusercontent.com/earendil-works/pi/v0.87.1/LICENSE",
-        "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
+        "file": "scripts/license-evidence/pi-1.10.0-LICENSE",
+        "source": "https://raw.githubusercontent.com/earendil-works/pi/v1.10.0/LICENSE",
+        "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
+      },
+      "attributionMetadata": {
+        "author": "Earendil Works",
+        "contributors": null,
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/earendil-works/pi.git",
+          "directory": "packages/schema"
+        },
+        "homepage": null
+      }
+    },
+    {
+      "component": "@earendil-works/pi-telemetry@1.10.0",
+      "name": "@earendil-works/pi-telemetry",
+      "version": "1.10.0",
+      "license": "MIT",
+      "selectedLicense": null,
+      "sourceRoot": "node_modules/@earendil-works/pi-ai/node_modules/@earendil-works/pi-telemetry",
+      "files": [
+        {
+          "source": "scripts/license-evidence/pi-1.10.0-LICENSE",
+          "path": "licenses/npm/@earendil-works/pi-telemetry/1.10.0/upstream/pi-1.10.0-LICENSE",
+          "bytes": 1069,
+          "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
+        },
+        {
+          "source": "node_modules/@earendil-works/pi-ai/node_modules/@earendil-works/pi-telemetry/package.json",
+          "path": "licenses/npm/@earendil-works/pi-telemetry/1.10.0/package.json",
+          "bytes": 1217,
+          "sha256": "74bf42bd656e7dae96bfd9937901a09d4c124a52edf70da77c80c8f5dce134e3"
+        }
+      ],
+      "status": "original-files-collected",
+      "licenseEvidence": {
+        "file": "scripts/license-evidence/pi-1.10.0-LICENSE",
+        "source": "https://raw.githubusercontent.com/earendil-works/pi/v1.10.0/LICENSE",
+        "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
       },
       "attributionMetadata": {
         "author": "Mario Zechner",
@@ -1446,43 +1482,6 @@
           "type": "git",
           "url": "git+https://github.com/earendil-works/pi.git",
           "directory": "packages/telemetry"
-        },
-        "homepage": null
-      }
-    },
-    {
-      "component": "@esbuild/win32-x64@0.28.2",
-      "name": "@esbuild/win32-x64",
-      "version": "0.28.2",
-      "license": "MIT",
-      "selectedLicense": null,
-      "sourceRoot": "node_modules/@esbuild/win32-x64",
-      "files": [
-        {
-          "source": "scripts/license-evidence/esbuild-0.28.2-LICENSE.md",
-          "path": "licenses/npm/@esbuild/win32-x64/0.28.2/upstream/esbuild-0.28.2-LICENSE.md",
-          "bytes": 1069,
-          "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681"
-        },
-        {
-          "source": "node_modules/@esbuild/win32-x64/package.json",
-          "path": "licenses/npm/@esbuild/win32-x64/0.28.2/package.json",
-          "bytes": 374,
-          "sha256": "89382df45735edcd917c492a810ab514920fa07d36c653cdc122bdfd8f526964"
-        }
-      ],
-      "status": "original-files-collected",
-      "licenseEvidence": {
-        "file": "scripts/license-evidence/esbuild-0.28.2-LICENSE.md",
-        "source": "https://raw.githubusercontent.com/evanw/esbuild/v0.28.2/LICENSE.md",
-        "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681"
-      },
-      "attributionMetadata": {
-        "author": null,
-        "contributors": null,
-        "repository": {
-          "type": "git",
-          "url": "git+https://github.com/evanw/esbuild.git"
         },
         "homepage": null
       }
@@ -1554,24 +1553,24 @@
       }
     },
     {
-      "component": "@google/genai@2.21.0",
+      "component": "@google/genai@3.6.1",
       "name": "@google/genai",
-      "version": "2.21.0",
+      "version": "3.6.1",
       "license": "Apache-2.0",
       "selectedLicense": null,
       "sourceRoot": "node_modules/@google/genai",
       "files": [
         {
           "source": "node_modules/@google/genai/LICENSE",
-          "path": "licenses/npm/@google/genai/2.21.0/LICENSE",
+          "path": "licenses/npm/@google/genai/3.6.1/LICENSE",
           "bytes": 11358,
           "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
         },
         {
           "source": "node_modules/@google/genai/package.json",
-          "path": "licenses/npm/@google/genai/2.21.0/package.json",
-          "bytes": 6665,
-          "sha256": "64e3cd991d6b4749cd4b3afe46c8a0ad2f5d983f33df94081343797693fdbc81"
+          "path": "licenses/npm/@google/genai/3.6.1/package.json",
+          "bytes": 6576,
+          "sha256": "ee2478a1c4d900c023e62aaba8cb3570a907a20a36dab8a9f4ce93900d34a8b3"
         }
       ],
       "status": "original-files-collected",
@@ -2405,37 +2404,6 @@
           "directory": "packages/types"
         },
         "homepage": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/types"
-      }
-    },
-    {
-      "component": "@stablelib/base64@1.0.1",
-      "name": "@stablelib/base64",
-      "version": "1.0.1",
-      "license": "MIT",
-      "selectedLicense": null,
-      "sourceRoot": "node_modules/@stablelib/base64",
-      "files": [
-        {
-          "source": "node_modules/@stablelib/base64/LICENSE",
-          "path": "licenses/npm/@stablelib/base64/1.0.1/LICENSE",
-          "bytes": 1110,
-          "sha256": "1605b77bebe018db1fc27bd22fbcdeed1335c617937a124299a8b042b42b0fb6"
-        },
-        {
-          "source": "node_modules/@stablelib/base64/package.json",
-          "path": "licenses/npm/@stablelib/base64/1.0.1/package.json",
-          "bytes": 702,
-          "sha256": "7821116cc9ab0fb2542c1407ac5e34ff78bcc70b2d1295b753a9ea16134b3df7"
-        }
-      ],
-      "status": "original-files-collected",
-      "attributionMetadata": {
-        "author": "Dmitry Chestnykh",
-        "contributors": null,
-        "repository": {
-          "url": "https://github.com/StableLib/stablelib"
-        },
-        "homepage": "https://github.com/StableLib/stablelib/tree/master/packages/base64"
       }
     },
     {
@@ -8299,38 +8267,6 @@
       }
     },
     {
-      "component": "diff@8.0.4",
-      "name": "diff",
-      "version": "8.0.4",
-      "license": "BSD-3-Clause",
-      "selectedLicense": null,
-      "sourceRoot": "node_modules/diff",
-      "files": [
-        {
-          "source": "node_modules/diff/LICENSE",
-          "path": "licenses/npm/diff/8.0.4/LICENSE",
-          "bytes": 1546,
-          "sha256": "eda81a415869e67809f6a9f3fd6056062cb83a462118e07eec5e92b2e0c40ce9"
-        },
-        {
-          "source": "node_modules/diff/package.json",
-          "path": "licenses/npm/diff/8.0.4/package.json",
-          "bytes": 3777,
-          "sha256": "372a1ad33bcaded0234d5d327d1164c18968ee3f2e9f362ddd22e4489e91e369"
-        }
-      ],
-      "status": "original-files-collected",
-      "attributionMetadata": {
-        "author": null,
-        "contributors": null,
-        "repository": {
-          "type": "git",
-          "url": "https://github.com/kpdecker/jsdiff.git"
-        },
-        "homepage": null
-      }
-    },
-    {
       "component": "dijkstrajs@1.0.3",
       "name": "dijkstrajs",
       "version": "1.0.3",
@@ -8741,38 +8677,6 @@
       }
     },
     {
-      "component": "esbuild@0.28.2",
-      "name": "esbuild",
-      "version": "0.28.2",
-      "license": "MIT",
-      "selectedLicense": null,
-      "sourceRoot": "node_modules/esbuild",
-      "files": [
-        {
-          "source": "node_modules/esbuild/LICENSE.md",
-          "path": "licenses/npm/esbuild/0.28.2/LICENSE.md",
-          "bytes": 1069,
-          "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681"
-        },
-        {
-          "source": "node_modules/esbuild/package.json",
-          "path": "licenses/npm/esbuild/0.28.2/package.json",
-          "bytes": 3980,
-          "sha256": "9d0bc453f4e791553c4cc2298ba023b409241fd9801e494741666eb0f6051490"
-        }
-      ],
-      "status": "original-files-collected",
-      "attributionMetadata": {
-        "author": null,
-        "contributors": null,
-        "repository": {
-          "type": "git",
-          "url": "git+https://github.com/evanw/esbuild.git"
-        },
-        "homepage": null
-      }
-    },
-    {
       "component": "escape-latex@1.2.0",
       "name": "escape-latex",
       "version": "1.2.0",
@@ -9009,38 +8913,6 @@
           "url": "git+https://github.com/image-js/fast-png.git"
         },
         "homepage": "https://github.com/image-js/fast-png#readme"
-      }
-    },
-    {
-      "component": "fast-sha256@1.3.0",
-      "name": "fast-sha256",
-      "version": "1.3.0",
-      "license": "Unlicense",
-      "selectedLicense": null,
-      "sourceRoot": "node_modules/fast-sha256",
-      "files": [
-        {
-          "source": "node_modules/fast-sha256/LICENSE",
-          "path": "licenses/npm/fast-sha256/1.3.0/LICENSE",
-          "bytes": 1210,
-          "sha256": "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd"
-        },
-        {
-          "source": "node_modules/fast-sha256/package.json",
-          "path": "licenses/npm/fast-sha256/1.3.0/package.json",
-          "bytes": 1047,
-          "sha256": "d312f1993364bfb4f217f820ff7f9e0a6b1d87930bfc2605138ab660e8d29806"
-        }
-      ],
-      "status": "original-files-collected",
-      "attributionMetadata": {
-        "author": "Dmitry Chestnykh",
-        "contributors": null,
-        "repository": {
-          "type": "git",
-          "url": "https://github.com/dchest/fast-sha256-js"
-        },
-        "homepage": null
       }
     },
     {
@@ -9930,38 +9802,6 @@
         "repository": {
           "type": "git",
           "url": "git://github.com/feross/ieee754.git"
-        },
-        "homepage": null
-      }
-    },
-    {
-      "component": "ignore@7.0.8",
-      "name": "ignore",
-      "version": "7.0.8",
-      "license": "MIT",
-      "selectedLicense": null,
-      "sourceRoot": "node_modules/ignore",
-      "files": [
-        {
-          "source": "node_modules/ignore/LICENSE-MIT",
-          "path": "licenses/npm/ignore/7.0.8/LICENSE-MIT",
-          "bytes": 1095,
-          "sha256": "9c94db23dc4b1e9aaee5d195668b916afc71efed54af226b66cf0ccc4389c1c0"
-        },
-        {
-          "source": "node_modules/ignore/package.json",
-          "path": "licenses/npm/ignore/7.0.8/package.json",
-          "bytes": 3279,
-          "sha256": "809e28f354aca6ac273e9d455ee2ebd8f2c0e8676d0b62417a5b11ddda4ba8cd"
-        }
-      ],
-      "status": "original-files-collected",
-      "attributionMetadata": {
-        "author": "kael",
-        "contributors": null,
-        "repository": {
-          "type": "git",
-          "url": "https://github.com/kaelzhang/node-ignore.git"
         },
         "homepage": null
       }
@@ -11891,36 +11731,42 @@
       }
     },
     {
-      "component": "openai@6.40.0",
+      "component": "openai@7.59.0",
       "name": "openai",
-      "version": "6.40.0",
+      "version": "7.59.0",
       "license": "Apache-2.0",
       "selectedLicense": null,
       "sourceRoot": "node_modules/openai",
       "files": [
         {
           "source": "node_modules/openai/LICENSE",
-          "path": "licenses/npm/openai/6.40.0/LICENSE",
+          "path": "licenses/npm/openai/7.59.0/LICENSE",
           "bytes": 11336,
           "sha256": "636eb7d79da9bb6d515a4b3fd417aa26679eb3cf16396ddab4bc55fa74e616e4"
         },
         {
+          "source": "node_modules/openai/src/_vendor/partial-json-parser/LICENSE",
+          "path": "licenses/npm/openai/7.59.0/src/_vendor/partial-json-parser/LICENSE",
+          "bytes": 1075,
+          "sha256": "cd519ad3d7e012427f978dfb2e3b92ee403d189d7b859ba6bf68fd7e12ca456f"
+        },
+        {
           "source": "node_modules/openai/src/_vendor/zod-to-json-schema/LICENSE",
-          "path": "licenses/npm/openai/6.40.0/src/_vendor/zod-to-json-schema/LICENSE",
+          "path": "licenses/npm/openai/7.59.0/src/_vendor/zod-to-json-schema/LICENSE",
           "bytes": 746,
           "sha256": "7beaa85b57d7211f6684af6c1d97e6d9ef7ec1851f779152043a47a8700306a9"
         },
         {
           "source": "node_modules/openai/src/internal/qs/LICENSE.md",
-          "path": "licenses/npm/openai/6.40.0/src/internal/qs/LICENSE.md",
+          "path": "licenses/npm/openai/7.59.0/src/internal/qs/LICENSE.md",
           "bytes": 1588,
           "sha256": "d8c77eaffed7f1f874b97f66ee47a557ae24fd59bae8ae14f9b1b84f26a94d2f"
         },
         {
           "source": "node_modules/openai/package.json",
-          "path": "licenses/npm/openai/6.40.0/package.json",
-          "bytes": 5402,
-          "sha256": "62ce25ffb47afe5cbbf80e8574297d79ea72b2ef3e5087d91e0e3e1bf38c2ebc"
+          "path": "licenses/npm/openai/7.59.0/package.json",
+          "bytes": 7425,
+          "sha256": "b57c23bbc8294d710cda751609938f2a202f9b2641c1bbe9abfa6743ff1a4cfc"
         }
       ],
       "status": "original-files-collected",
@@ -13844,32 +13690,27 @@
       }
     },
     {
-      "component": "standardwebhooks@1.1.1",
+      "component": "standardwebhooks@1.4.2",
       "name": "standardwebhooks",
-      "version": "1.1.1",
+      "version": "1.4.2",
       "license": "MIT",
       "selectedLicense": null,
       "sourceRoot": "node_modules/standardwebhooks",
       "files": [
         {
-          "source": "scripts/license-evidence/standardwebhooks-1.1.1-LICENSE",
-          "path": "licenses/npm/standardwebhooks/1.1.1/upstream/standardwebhooks-1.1.1-LICENSE",
-          "bytes": 1088,
-          "sha256": "5ec8c7b26b64d881a6706617bed25c049f97f2f35de034c756de8546fd6dbe27"
+          "source": "node_modules/standardwebhooks/LICENSE",
+          "path": "licenses/npm/standardwebhooks/1.4.2/LICENSE",
+          "bytes": 1078,
+          "sha256": "7fc0e108ffa3c85ff70f06077588445b16a564da88aa4f4905dc3b3636a75536"
         },
         {
           "source": "node_modules/standardwebhooks/package.json",
-          "path": "licenses/npm/standardwebhooks/1.1.1/package.json",
-          "bytes": 1033,
-          "sha256": "686397f0f0202e0b693cfd3f6241d7a8da3df326f9642867a484fbbd295690b6"
+          "path": "licenses/npm/standardwebhooks/1.4.2/package.json",
+          "bytes": 1500,
+          "sha256": "cfb343581687ce2e1ee4013b42521610b28a30aae990335533c04d96253feb82"
         }
       ],
       "status": "original-files-collected",
-      "licenseEvidence": {
-        "file": "scripts/license-evidence/standardwebhooks-1.1.1-LICENSE",
-        "source": "https://raw.githubusercontent.com/standard-webhooks/standard-webhooks/b4d2c14fc5b4ccff3ff271e3b087dff812254c59/libraries/LICENSE",
-        "sha256": "5ec8c7b26b64d881a6706617bed25c049f97f2f35de034c756de8546fd6dbe27"
-      },
       "attributionMetadata": {
         "author": "Standard Webhooks",
         "contributors": null,
@@ -14501,38 +14342,6 @@
       }
     },
     {
-      "component": "typebox@1.3.27",
-      "name": "typebox",
-      "version": "1.3.27",
-      "license": "MIT",
-      "selectedLicense": null,
-      "sourceRoot": "node_modules/typebox",
-      "files": [
-        {
-          "source": "node_modules/typebox/license",
-          "path": "licenses/npm/typebox/1.3.27/license",
-          "bytes": 1094,
-          "sha256": "e8a7cc256941a26ba8234f04390165243a4d42f74fd6491934140605bf7eae2d"
-        },
-        {
-          "source": "node_modules/typebox/package.json",
-          "path": "licenses/npm/typebox/1.3.27/package.json",
-          "bytes": 2021,
-          "sha256": "c59ddfd977ce941f1e8ee8b0a0b14396c332fa27cc5fa6fa165227ffd5a3992f"
-        }
-      ],
-      "status": "original-files-collected",
-      "attributionMetadata": {
-        "author": "sinclairzx81",
-        "contributors": null,
-        "repository": {
-          "type": "git",
-          "url": "https://github.com/sinclairzx81/typebox"
-        },
-        "homepage": null
-      }
-    },
-    {
       "component": "typed-function@4.2.2",
       "name": "typed-function",
       "version": "4.2.2",
@@ -15080,24 +14889,24 @@
       }
     },
     {
-      "component": "ws@8.21.3",
+      "component": "ws@8.23.2",
       "name": "ws",
-      "version": "8.21.3",
+      "version": "8.23.2",
       "license": "MIT",
       "selectedLicense": null,
       "sourceRoot": "node_modules/ws",
       "files": [
         {
           "source": "node_modules/ws/LICENSE",
-          "path": "licenses/npm/ws/8.21.3/LICENSE",
+          "path": "licenses/npm/ws/8.23.2/LICENSE",
           "bytes": 1183,
           "sha256": "2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef"
         },
         {
           "source": "node_modules/ws/package.json",
-          "path": "licenses/npm/ws/8.21.3/package.json",
+          "path": "licenses/npm/ws/8.23.2/package.json",
           "bytes": 1829,
-          "sha256": "a56a3fd55945a3ce177e3ca165dafae6f7eb03b7aefd58c092ac723d5741a6fb"
+          "sha256": "b18a49c9e102ad02a167a0b9ab99e653c2e3880c749f5e96dc90a349cd836fc8"
         }
       ],
       "status": "original-files-collected",
@@ -15312,35 +15121,6 @@
           "url": "git@github.com:yargs/y18n.git"
         },
         "homepage": "https://github.com/yargs/y18n"
-      }
-    },
-    {
-      "component": "yaml@2.9.0",
-      "name": "yaml",
-      "version": "2.9.0",
-      "license": "ISC",
-      "selectedLicense": null,
-      "sourceRoot": "node_modules/yaml",
-      "files": [
-        {
-          "source": "node_modules/yaml/LICENSE",
-          "path": "licenses/npm/yaml/2.9.0/LICENSE",
-          "bytes": 738,
-          "sha256": "5bba27375d93e9119f76c1015f7672cf9ad5f70952296e0842fb2243d6376869"
-        },
-        {
-          "source": "node_modules/yaml/package.json",
-          "path": "licenses/npm/yaml/2.9.0/package.json",
-          "bytes": 3254,
-          "sha256": "20b8b197cbd10dad245d45e463dfe58e4c8c25a47e24bc4256ad9ab58bf35683"
-        }
-      ],
-      "status": "original-files-collected",
-      "attributionMetadata": {
-        "author": "Eemeli Aro <eemeli@gmail.com>",
-        "contributors": null,
-        "repository": "github:eemeli/yaml",
-        "homepage": "https://eemeli.org/yaml/"
       }
     },
     {

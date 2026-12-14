@@ -36,15 +36,15 @@ const FEATURED_PROVIDER_ORDER = Object.freeze([
   "openrouter"
 ]);
 const PROVIDER_PRESENTATION = Object.freeze({
-  "xiaomi-token-plan-cn": { displayName: "MiMo Token Plan（中国）", description: "小米 MiMo 订阅计划；选择后只需填写 Token Plan Key。", defaultModel: "mimo-v2.5", featured: true },
+  "xiaomi-token-plan-cn": { displayName: "MiMo Token Plan（中国）", description: "小米 MiMo 订阅计划；选择后只需填写 Token Plan Key。", defaultModel: "mimo-v2.6-flash", featured: true },
   "kimi-coding": { displayName: "Kimi Code / Token Plan", description: "Kimi 编程订阅服务；使用 api.kimi.com/coding，与 Moonshot 开放平台 Key 分开。", defaultModel: "kimi-for-coding", featured: true, category: "china" },
   "qwen-token-plan-cn": { displayName: "通义千问 Token Plan（中国）", description: "阿里云百炼 Token Plan，模型列表由 Pi 提供。", defaultModel: "qwen3.6-flash", category: "china" },
-  "zai-coding-cn": { displayName: "智谱 Z.AI Coding（中国）", description: "智谱 Coding Plan 中国区。", defaultModel: "glm-4.7", category: "china" },
+  "zai-coding-cn": { displayName: "智谱 Z.AI Coding（中国）", description: "智谱 Coding Plan 中国区。", defaultModel: "glm-5.3", category: "china" },
   "minimax-cn": { displayName: "MiniMax（中国）", description: "MiniMax 中国区 API。", defaultModel: "MiniMax-M2.7", category: "china" },
-  deepseek: { displayName: "DeepSeek", description: "DeepSeek 官方 API。", defaultModel: "deepseek-v4-flash", category: "china" },
-  xiaomi: { displayName: "小米 MiMo API", description: "小米 MiMo 按 API 用量调用。", defaultModel: "mimo-v2.5", category: "china" },
-  "moonshotai-cn": { displayName: "Kimi 开放平台（中国）", description: "月之暗面按量计费开放平台；使用 api.moonshot.cn/v1，不接受 Kimi Code 订阅 Key。", defaultModel: "kimi-k2.5", category: "china" },
-  moonshotai: { displayName: "Kimi 开放平台（国际）", description: "月之暗面国际开放平台 API。", defaultModel: "kimi-k2.5", category: "global" },
+  deepseek: { displayName: "DeepSeek", description: "DeepSeek 官方 API。", defaultModel: "deepseek-flash", category: "china" },
+  xiaomi: { displayName: "小米 MiMo API", description: "小米 MiMo 按 API 用量调用。", defaultModel: "mimo-v2.6-flash", category: "china" },
+  "moonshotai-cn": { displayName: "Kimi 开放平台（中国）", description: "月之暗面按量计费开放平台；使用 api.moonshot.cn/v1，不接受 Kimi Code 订阅 Key。", defaultModel: "kimi-k2.6", category: "china" },
+  moonshotai: { displayName: "Kimi 开放平台（国际）", description: "月之暗面国际开放平台 API。", defaultModel: "kimi-k2.6", category: "global" },
   openai: { displayName: "OpenAI API", description: "OpenAI 官方 API。", defaultModel: "gpt-4.1-mini", category: "global" },
   anthropic: { displayName: "Anthropic API", description: "Anthropic Claude 官方 API。", defaultModel: "claude-haiku-4-5", category: "global" },
   google: { displayName: "Google Gemini API", description: "Google AI Studio / Gemini API。", defaultModel: "gemini-2.5-flash", category: "global" },
@@ -56,7 +56,7 @@ const PROVIDER_PRESENTATION = Object.freeze({
   zai: { displayName: "智谱 Z.AI（国际）", description: "智谱国际 Coding API。", category: "global" },
   "openai-codex": { displayName: "OpenAI Codex（OAuth）", description: "Pi 原生 ChatGPT Plus/Pro OAuth 提供商。", category: "oauth" },
   "amazon-bedrock": { category: "cloud" },
-  "azure-openai-responses": { category: "cloud" },
+  azure: { category: "cloud" },
   "google-vertex": { category: "cloud" },
   "cloudflare-ai-gateway": { category: "cloud" },
   "cloudflare-workers-ai": { category: "cloud" },
@@ -82,8 +82,7 @@ const PROVIDER_CATEGORY_LABELS = Object.freeze({
 
 const PROVIDER_LIMITATIONS = Object.freeze({
   "openai-codex": "Pi 原生提供商仅支持 OAuth；工作台当前版本尚未接入 OAuth 登录流程。",
-  radius: "Pi 的 Radius 模型目录需要登录后动态刷新；当前离线目录中没有可选模型。",
-  "azure-openai-responses": "需要 Azure Resource/Base URL、API Version 与部署映射；当前工作台的单 Key 表单尚不能完整表达这些参数。"
+  azure: "需要 Azure Resource/Base URL、API Version 与部署映射；当前工作台的单 Key 表单尚不能完整表达这些参数。"
 });
 
 const PROVIDER_CONFIGURATION_HINTS = Object.freeze({
@@ -381,12 +380,19 @@ class AiService {
   async matchBuiltinProfile(profile) {
     try {
       const catalog = await this.getProviderCatalog();
+      // 优先精确匹配（模型 + 基址都在当前目录）；上游目录更新（如 mimo-v2.5 →
+      // mimo-v2.6-*）后，老档案的固定模型 ID 会从目录消失，此时按基址回退匹配，
+      // 保住用户档案的原生 Provider 身份，模型 ID 原样保留。
       const matched = catalog.find((provider) =>
         provider.id !== CUSTOM_PROVIDER_ID &&
         provider.models.some((model) =>
           model.id === profile.model &&
           (model.baseUrl === profile.baseUrl || provider.baseUrl === profile.baseUrl)
         )
+      ) || catalog.find((provider) =>
+        provider.id !== CUSTOM_PROVIDER_ID &&
+        (provider.baseUrl === profile.baseUrl ||
+          provider.models.some((model) => model.baseUrl === profile.baseUrl))
       );
       const matchedModel = matched?.models.find((model) => model.id === profile.model);
       return matched ? validateProfile({
@@ -394,7 +400,7 @@ class AiService {
         label: profile.label,
         providerId: matched.id,
         name: matched.displayName,
-        protocol: matchedModel?.api,
+        protocol: matchedModel?.api || matched.models[0]?.api,
         baseUrl: matchedModel?.baseUrl || matched.baseUrl,
         model: profile.model
       }) : profile;

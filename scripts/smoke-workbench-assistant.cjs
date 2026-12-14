@@ -40,7 +40,7 @@ async function smoke() {
   let broken = false, polls = 0, debateProfiles = [];
   if (realMode) {
     if (!process.env.MIMO_API_KEY) throw new Error("需要 MIMO_API_KEY 环境变量");
-    await ai.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.5", apiKey: process.env.MIMO_API_KEY, rememberKey: false });
+    await ai.saveProfile({ providerId: "xiaomi-token-plan-cn", model: "mimo-v2.6-flash", apiKey: process.env.MIMO_API_KEY, rememberKey: false });
   }
   if (!realMode) ai.createAgentRuntime = async () => ({ model: { id: "smoke", provider: "smoke", api: "openai-completions", maxTokens: 8000 }, streamFn: (_model, context) => {
     const users = context.messages.filter(message => message.role === "user"); const turn = users.length;
@@ -96,7 +96,7 @@ async function smoke() {
     assert.ok(converted, "实际模型应调用文档房间完成 PDF 转换");
     const header = await blobs.read(documents, converted.artifacts[0].id, { length: 5 }); assert.equal(Buffer.from(header.data).toString(), "%PDF-");
     const messages = assistant.require(sessionId).messages;
-    const report = { passed: true, model: "mimo-v2.5", turns: 2, tasks: actions.list(sessionId).length, requests: messages.filter(message => message.role === "assistant").length, totalTokens: messages.reduce((sum, message) => sum + (Number(message.usage?.totalTokens) || 0), 0), milliseconds: Date.now() - started, realPdf: true };
+    const report = { passed: true, model: "mimo-v2.6-flash", turns: 2, tasks: actions.list(sessionId).length, requests: messages.filter(message => message.role === "assistant").length, totalTokens: messages.reduce((sum, message) => sum + (Number(message.usage?.totalTokens) || 0), 0), milliseconds: Date.now() - started, realPdf: true };
     await fs.writeFile(path.join(repository, "release/assistant-real-ai-smoke.json"), JSON.stringify(report, null, 2));
     console.log("WORKBENCH_ASSISTANT_REAL_AI_OK", JSON.stringify(report)); return;
   }
